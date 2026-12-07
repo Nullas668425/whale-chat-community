@@ -1,0 +1,279 @@
+package cn.whalechat.community;
+
+import android.app.Dialog;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.net.Uri;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+final class WhaleNest extends Dialog {
+    private static final String ORIGIN = "https://nest.whalechat.local/";
+    private static final int PANEL = 0xFF19223C;
+    private final LinearLayout panel;
+    private final WebView view;
+    private final ChatApi connection;
+    private final MainActivity activity;
+    private final String endpoint;
+    private final String storageKey;
+    private final String name;
+    private final boolean owned;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private boolean active;
+    private volatile boolean closed;
+    private JSONObject pack;
+
+    WhaleNest(MainActivity context, ChatApi connection, long whaleId, long groupId, JSONObject info, boolean owned) {
+        super(context, android.R.style.Theme_Material_NoActionBar);
+        this.connection = connection;
+        this.activity = context;
+        this.owned = owned;
+        this.pack = info.optJSONObject("pack");
+        JSONObject whale = info.optJSONObject("whale");
+        name = whale == null ? "小鲸鱼" : whale.optString("name");
+        endpoint = "/api/whales/" + whaleId + "/nest/visit?group=" + groupId;
+        storageKey = connection.origin + "#" + whaleId;
+        panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(PANEL);
+        panel.addView(header(), new LinearLayout.LayoutParams(-1, -2));
+        view = new WebView(context);
+        view.setBackgroundColor(PANEL);
+        view.getSettings().setJavaScriptEnabled(true);
+        view.getSettings().setDomStorageEnabled(true);
+        view.getSettings().setAllowFileAccess(false);
+        view.getSettings().setAllowContentAccess(false);
+        view.getSettings().setBlockNetworkLoads(true);
+        view.addJavascriptInterface(new Hooks(), "WhaleNestHost");
+        view.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
+                return true;
+            }
+        });
+        panel.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(panel);
+        Window window = getWindow();
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        window.setStatusBarColor(PANEL);
+        window.setNavigationBarColor(PANEL);
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+            panel.setOnApplyWindowInsetsListener((element, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                element.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        try (InputStream stream = context.getResources().openRawResource(R.raw.whale_nest);
+             InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            StringBuilder builder = new StringBuilder();
+            char[] chunk = new char[8192];
+            int read;
+            while ((read = reader.read(chunk)) >= 0) builder.append(chunk, 0, read);
+            view.loadDataWithBaseURL(ORIGIN, builder.toString(), "text/html", "UTF-8", null);
+        } catch (Exception error) {
+            view.loadDataWithBaseURL(ORIGIN, "<p style='color:white'>小窝场景无法加载。</p>", "text/html", "UTF-8", null);
+        }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        Window window = getWindow();
+        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = window.getInsetsController();
+            if (bars != null) bars.setSystemBarsAppearance(0,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            panel.requestApplyInsets();
+        }
+        setActive(true);
+    }
+
+    @Override protected void onStop() {
+        setActive(false);
+        super.onStop();
+    }
+
+    @Override public void dismiss() {
+        if (closed) return;
+        closed = true;
+        ui.removeCallbacksAndMessages(null);
+        network.shutdownNow();
+        view.removeJavascriptInterface("WhaleNestHost");
+        panel.removeView(view);
+        view.destroy();
+        super.dismiss();
+    }
+
+    void setActive(boolean active) {
+        if (closed || this.active == active) return;
+        this.active = active;
+        if (active) view.onResume();
+        else view.onPause();
+    }
+
+    private View header() {
+        Context context = getContext();
+        LinearLayout header = new LinearLayout(context);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(10), 0, dp(13), 0);
+        Button back = new Button(context);
+        back.setText("×");
+        back.setTextColor(0xFFEFEAFF);
+        back.setTextSize(23);
+        back.setPadding(0, 0, 0, 0);
+        back.setStateListAnimator(null);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0xFF303D62);
+        shape.setCornerRadius(dp(10));
+        back.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44687FB3), shape, null));
+        back.setContentDescription("关闭小窝");
+        back.setOnClickListener(button -> dismiss());
+        header.addView(back, new LinearLayout.LayoutParams(dp(46), dp(42)));
+        TextView title = new TextView(context);
+        title.setText(name + "的小窝");
+        title.setTextColor(0xFFF6EEFF);
+        title.setTextSize(19);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LinearLayout.LayoutParams titleSize = new LinearLayout.LayoutParams(0, -2, 1);
+        titleSize.setMarginStart(dp(12));
+        header.addView(title, titleSize);
+        if (owned) {
+            Button button = new Button(context);
+            button.setText("导入素材包");
+            button.setOnClickListener(view -> Community.pick(activity, "application/json", Community.IMPORT));
+            header.addView(button);
+        }
+        return header;
+    }
+
+
+    private int dp(int value) {
+        return Math.round(value * getContext().getResources().getDisplayMetrics().density);
+    }
+
+    private void send(JSONObject event) {
+        if (closed) return;
+        String json = event.toString();
+        if (json.length() <= 120_000) {
+            view.evaluateJavascript("window.whaleNestReceive(JSON.parse(" + JSONObject.quote(json) + "))", null);
+            return;
+        }
+        view.evaluateJavascript("window.whaleNestBuffer=''", null);
+        for (int start = 0; start < json.length(); start += 120_000) {
+            String part = json.substring(start, Math.min(json.length(), start + 120_000));
+            view.evaluateJavascript("window.whaleNestBuffer+=" + JSONObject.quote(part), null);
+        }
+        view.evaluateJavascript("window.whaleNestReceive(JSON.parse(window.whaleNestBuffer));delete window.whaleNestBuffer", null);
+    }
+
+    private void sendPack(JSONObject value) {
+        try { send(new JSONObject().put("type", "pack").put("pack", value == null ? JSONObject.NULL : value)); }
+        catch (Exception ignored) { }
+    }
+
+    void importPack(Uri uri) {
+        if (closed || !owned || uri == null) return;
+        network.execute(() -> {
+            try (InputStream input = getContext().getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException("Cannot read file");
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int count;
+                while ((count = input.read(chunk)) != -1) {
+                    if (output.size() + count > 4_000_000) throw new java.io.IOException("Pack too large");
+                    output.write(chunk, 0, count);
+                }
+                JSONObject submitted = new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
+                JSONObject candidate = connection.json("POST", "/api/whales/me/nest/preview", submitted).getJSONObject("pack");
+                ui.post(() -> {
+                    if (closed) return;
+                    sendPack(candidate);
+                    AlertDialog preview = new AlertDialog.Builder(getContext()).setTitle("预览小窝")
+                            .setMessage("使用预览中的素材包？")
+                            .setNegativeButton("取消", (dialog, which) -> sendPack(pack))
+                            .setPositiveButton("使用", (dialog, which) -> network.execute(() -> {
+                                try {
+                                    connection.json("PUT", "/api/whales/me/nest", candidate);
+                                    ui.post(() -> { pack = candidate; sendPack(pack); });
+                                } catch (Exception error) { ui.post(() -> { sendPack(pack); importError(); }); }
+                            })).create();
+                    preview.setOnCancelListener(dialog -> sendPack(pack));
+                    preview.show();
+                });
+            } catch (Exception error) { ui.post(this::importError); }
+        });
+    }
+
+    private void importError() {
+        if (!closed) android.widget.Toast.makeText(getContext(), "无法导入小窝素材包。", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void failed(String id) {
+        try { send(new JSONObject().put("id", id).put("status", "failed")); }
+        catch (Exception ignored) { }
+    }
+
+    private final class Hooks {
+        @JavascriptInterface public void emit(String raw) {
+            if (raw == null || raw.length() > 512) return;
+            try {
+                JSONObject data = new JSONObject(raw);
+                String type = data.optString("type");
+                if ("ready".equals(type)) {
+                    JSONObject config = new JSONObject().put("type", "configuration").put("memory", true)
+                            .put("storageKey", storageKey).put("pack", pack == null ? JSONObject.NULL : pack);
+                    ui.post(() -> {
+                        if (closed) return;
+                        send(config);
+                    });
+                    return;
+                }
+                String id = data.optString("id");
+                String action = data.optString("action");
+                if (!"event".equals(type) || !id.matches("[a-f0-9]{32}")
+                        || !("enter".equals(action) || "poke".equals(action) || "feed".equals(action))) return;
+                ui.post(() -> {
+                    if (closed) return;
+                    network.execute(() -> {
+                        try {
+                            connection.json("POST", endpoint, data);
+                            JSONObject result = new JSONObject().put("id", id).put("status", "done");
+                            if ("poke".equals(action)) result.put("reply", "噗噜！");
+                            ui.post(() -> send(result));
+                        } catch (Exception error) { ui.post(() -> failed(id)); }
+                    });
+                });
+            } catch (Exception ignored) { }
+        }
+    }
+}

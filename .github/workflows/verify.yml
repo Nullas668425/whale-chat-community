@@ -1,0 +1,29 @@
+name: Verify self-hosted server
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: server
+      - run: npm test
+        working-directory: server
+      - name: Start a fresh instance with Compose
+        env:
+          WHALE_DOMAIN: localhost
+        run: |
+          export WHALE_LOGIN_TOKEN="$(openssl rand -hex 32)"
+          export WHALE_MODEL_KEY="$(openssl rand -hex 32)"
+          docker compose up -d --build --wait
+          curl --fail --silent --insecure https://localhost/api/status | grep '"bootstrapRequired":true'
+          test "$(curl --silent --insecure --output /dev/null --write-out '%{http_code}' https://localhost/internal/inbox)" = 404
+      - if: always()
+        run: docker compose down -v

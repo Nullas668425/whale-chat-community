@@ -1,0 +1,37 @@
+services:
+  chat:
+    build: .
+    restart: unless-stopped
+    environment:
+      WHALE_PUBLIC_ORIGIN: https://${WHALE_DOMAIN:?Set WHALE_DOMAIN in .env}
+      WHALE_PUBLIC_BIND: 0.0.0.0
+      WHALE_BEHIND_TLS_PROXY: "true"
+      WHALE_LOGIN_TOKEN: ${WHALE_LOGIN_TOKEN:?Set WHALE_LOGIN_TOKEN in .env}
+      WHALE_MODEL_KEY: ${WHALE_MODEL_KEY:?Set WHALE_MODEL_KEY in .env}
+      WHALE_MODEL_ENDPOINTS: ${WHALE_MODEL_ENDPOINTS:-https://api.openai.com/v1/chat/completions}
+    volumes:
+      - chat_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3210/api/status').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1));"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      chat:
+        condition: service_healthy
+    environment:
+      WHALE_DOMAIN: ${WHALE_DOMAIN:?Set WHALE_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  chat_data:
+  caddy_data:
+  caddy_config:

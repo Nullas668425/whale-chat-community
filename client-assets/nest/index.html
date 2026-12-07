@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px "Microsoft YaHei UI", sans-serif;
+      color: #f6efff;
+      background: #19223c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      position: relative;
+      margin: 0;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto auto;
+    }
+    main {
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      place-items: end center;
+      container-type: size;
+      background: #243653;
+    }
+    main::before, .room { background-image: var(--pack-background, url("data:image/jpeg;base64,@ROOM@")); }
+    main::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-position: center;
+      background-size: cover;
+      filter: blur(18px) brightness(.58);
+      transform: scale(1.12);
+    }
+    .room {
+      --x: 50%;
+      --y: 83%;
+      --travel-time: 1.6s;
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: max(100cqw, 150cqh);
+      height: max(100cqh, 66.6667cqw);
+      background-position: center;
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      transform: translate(clamp(calc(100cqw - 100%), calc(50cqw - var(--x)), 0px),
+                           clamp(calc(100cqh - 100%), calc(58cqh - var(--y)), 0px));
+    }
+    .room[data-place="window"] { --x: 55%; --y: 62%; }
+    .room[data-place="lamp"] { --x: 79%; --y: 63%; }
+    .room[data-place="bed"] { --x: 25%; --y: 63%; }
+    .room[data-place="table"] { --x: 56%; --y: 77%; }
+    .room[data-in-bed] { --x: 9.5%; --y: 48%; }
+    .figure {
+      position: absolute;
+      left: var(--x);
+      top: var(--y);
+      width: min(56cqw, 48cqh, 31%, 350px);
+      aspect-ratio: 480 / 512;
+      transform: translate(-50%, -98%);
+    }
+    .room[data-in-bed] .figure { width: min(19%, 43cqw, 35cqh, 250px); }
+    .room[data-moving] { transition: transform var(--travel-time) ease-in-out; }
+    .room[data-moving] .figure {
+      transition: left var(--travel-time) ease-in-out, top var(--travel-time) ease-in-out,
+                  width var(--travel-time) ease-in-out;
+    }
+    @container (max-aspect-ratio: 3/2) {
+      .room {
+        top: calc((100cqh - 66.6667cqw) / 2);
+        width: 100cqw;
+        height: 66.6667cqw;
+        transform: none;
+      }
+    }
+    .figure::before {
+      content: "";
+      position: absolute;
+      inset: auto 20% 0;
+      height: 9%;
+      background: #19204161;
+      border-radius: 50%;
+      filter: blur(5px);
+    }
+    .room[data-in-bed] .figure::before { inset: auto 10% 0; height: 5%; }
+    .table {
+      position: absolute;
+      z-index: 1;
+      left: 70%;
+      top: 83%;
+      width: min(29%, 56cqh, 285px);
+      aspect-ratio: 2;
+      transform: translate(-50%, -92%);
+      background: var(--pack-table, url("data:image/png;base64,@NEST_TABLE@")) center / contain no-repeat,
+                  radial-gradient(ellipse at center, #12122c70, transparent 70%) center bottom / 90% 24% no-repeat;
+    }
+    @container (min-aspect-ratio: 5/2) {
+      .table { top: min(83%, calc(48% + 47cqh)); }
+      .room[data-place="table"] { --y: min(77%, calc(46% + 42cqh)); }
+    }
+    #table-bowl {
+      position: absolute;
+      z-index: 1;
+      left: 50%;
+      top: 42%;
+      display: grid;
+      place-items: end center;
+      width: 74%;
+      min-width: 48px;
+      min-height: 44px;
+      transform: translate(-50%, -100%);
+      padding: 0;
+      border: 0;
+      border-radius: 45%;
+      background: transparent;
+      touch-action: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      cursor: grab;
+    }
+    #table-bowl[aria-disabled="true"] { cursor: default; }
+    .rice-dish {
+      --bowl-x: 11.57%;
+      --bowl-y: 7.143%;
+      display: block;
+      width: 100%;
+      aspect-ratio: 568 / 450;
+      /* Crop the four aligned bowls from the 1536 × 1024 sheet. */
+      background-image: url("data:image/png;base64,@RICE_BOWL@");
+      background-position: var(--bowl-x) var(--bowl-y);
+      background-size: 270.423% 227.556%;
+      background-repeat: no-repeat;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 2px #21173075);
+    }
+    #table-bowl .rice-dish { width: clamp(43px, 11cqw, 96px); max-width: 94%; }
+    main[data-servings="2"] .rice-dish, main[data-servings="0"] .rice-dish { --bowl-x: 87.5%; }
+    main[data-servings="1"] .rice-dish, main[data-servings="0"] .rice-dish { --bowl-y: 93.206%; }
+    .room[data-dragging] #table-bowl .rice-dish, .room[data-bowl-held] #table-bowl .rice-dish { visibility: hidden; }
+    #drag-bowl {
+      position: absolute;
+      z-index: 3;
+      width: var(--drag-width, 40px);
+      transform: translate(-50%, -55%);
+      pointer-events: none;
+    }
+    #character {
+      --sprite-x: 0%;
+      --sprite-y: 0%;
+      display: block;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 22px;
+      background: transparent;
+      animation: breathe 3.8s ease-in-out infinite;
+      transform-origin: 50% 94%;
+    }
+    #character[data-frame="blink"] { --sprite-x: 50%; }
+    #character[data-frame="happy"] { --sprite-x: 100%; }
+    #character[data-frame="sad"] { --sprite-y: 50%; }
+    #character[data-frame="shy"] { --sprite-x: 50%; --sprite-y: 50%; }
+    #character[data-frame="sleep"] { --sprite-x: 100%; --sprite-y: 50%; }
+    #character:is([data-frame="sit"], [data-frame="eat-chew"]) { --sprite-y: 100%; }
+    #character[data-frame="sleep"] { animation-duration: 5.4s; }
+    .art, .sprite { position: absolute; inset: 0; pointer-events: none; }
+    .pack-furniture { position: absolute; transform: translate(-50%, -100%); pointer-events: none; }
+    .room[data-pack] #character .art .body {
+      background-image: var(--pack-frame);
+      background-position: center;
+      background-size: contain;
+      clip-path: none;
+    }
+    .room[data-pack] #character .art :is(.leg, .tail) { display: none; }
+    .sprite {
+      background-image: url("data:image/png;base64,@SPRITES@");
+      background-position: var(--sprite-x) var(--sprite-y);
+      background-size: 300% 300%;
+      background-repeat: no-repeat;
+    }
+    #character[data-frame^="eat-"] .body { background-position: center; background-size: 100% 100%; }
+    #character[data-frame="eat-hold"] .body {
+      background-image: url("data:image/png;base64,@MEAL_HOLD@");
+      transform: translateY(1.2%);
+    }
+    #character:is([data-frame="eat-lift"], [data-frame="eat-spoon"]) .body {
+      background-image: url("data:image/png;base64,@MEAL_SPOON@");
+    }
+    #character[data-frame="eat-chew"] .body { background-position: 0 100%; background-size: 300% 300%; }
+    #character[data-facing="left"] .art { transform: scaleX(-1); }
+    .leg, .tail { display: none; }
+    #character[data-pose="walk"] {
+      animation: gait .68s ease-in-out infinite;
+    }
+    .room[data-eating] #character { animation: none; }
+    .room[data-eating] #character[data-chewing] { animation: nibble .34s ease-in-out infinite; }
+    .room[data-feed-target] #character { filter: drop-shadow(0 0 6px #e6eeffbd); }
+    @keyframes nibble { 45% { transform: translateY(.45%) scale(1.012, .992); } }
+    #character[data-pose="walk"] .body {
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 60% 100%, 58% 76%, 40% 76%, 39% 100%, 0 100%);
+    }
+    #character[data-pose="walk"] .leg {
+      display: block;
+      animation: step .68s ease-in-out infinite;
+    }
+    .leg-left {
+      clip-path: polygon(39% 74%, 50.5% 74%, 50.5% 100%, 37% 100%);
+      transform-origin: 46% 74%;
+    }
+    .leg-right {
+      clip-path: polygon(50.5% 74%, 59% 74%, 62% 100%, 50.5% 100%);
+      transform-origin: 54% 74%;
+    }
+    #character[data-pose="walk"] .leg-right { animation-delay: -.34s; }
+    #character[data-tail][data-pose="stand"] .body {
+      clip-path: polygon(0 0, 100% 0, 100% 74%, 68% 74%, 59% 77%, 59% 100%, 0 100%);
+    }
+    #character[data-tail][data-pose="walk"] .body {
+      clip-path: polygon(0 0, 100% 0, 100% 74%, 68% 74%, 58% 76%, 40% 76%, 39% 100%, 0 100%);
+    }
+    #character[data-tail] .tail {
+      display: block;
+      clip-path: polygon(57% 74%, 69% 73%, 86% 73%, 86% 94%, 57% 94%);
+      transform-origin: 58% 77%;
+      animation: tail-slap .62s ease-in-out;
+    }
+    #character[data-tail][data-pose="sit"] .body {
+      clip-path: polygon(0 0, 100% 0, 100% 68%, 76% 68%, 72% 77%, 75% 90%, 100% 90%, 100% 100%, 0 100%);
+    }
+    #character[data-tail][data-pose="sit"] .tail {
+      clip-path: polygon(76% 68%, 92% 68%, 92% 90%, 75% 90%, 72% 77%);
+      transform-origin: 73% 77%;
+    }
+    @keyframes breathe { 50% { transform: scale(1.008, 1.018); } }
+    @keyframes gait {
+      0%, 50%, 100% { transform: translateY(0) rotate(-.6deg); }
+      25%, 75% { transform: translateY(-1.1%) rotate(.6deg); }
+    }
+    @keyframes step {
+      0%, 100% { transform: translateX(-1.5%) rotate(8deg); }
+      29% { transform: translate(1%, -2.5%) rotate(-7deg); }
+      54% { transform: translateX(3%) rotate(-10deg); }
+    }
+    @keyframes tail-slap {
+      24% { transform: rotate(-19deg); }
+      48% { transform: rotate(14deg); }
+      68% { transform: rotate(-7deg); }
+    }
+    #bubble {
+      position: absolute;
+      z-index: 2;
+      width: max-content;
+      max-width: min(290px, calc(100% - 16px));
+      pointer-events: none;
+    }
+    #bubble-text {
+      max-height: 44vh;
+      margin: 0;
+      border-radius: 16px;
+      padding: 9px 14px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      background: #faf2ff;
+      color: #29254d;
+      font-weight: 600;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      text-align: center;
+      box-shadow: 0 6px 22px #10103955;
+    }
+    #bubble-text[tabindex] { pointer-events: auto; }
+    #bubble[data-docked] {
+      position: static;
+      width: auto;
+      max-width: none;
+      padding: 4px 8px;
+      background: #19223c;
+    }
+    #bubble[data-docked] #bubble-text {
+      width: fit-content;
+      max-width: min(100%, 540px);
+      max-height: min(34vh, 9em);
+      margin-inline: auto;
+      padding-block: min(9px, 3.5vh);
+    }
+    #bubble[data-tail]::after {
+      content: "";
+      position: absolute;
+      left: calc(var(--tail-x) - 6px);
+      top: 100%;
+      border: 6px solid transparent;
+      border-top-color: #faf2ff;
+    }
+    #bubble[data-tail="up"]::after {
+      top: auto;
+      bottom: 100%;
+      border-top-color: transparent;
+      border-bottom-color: #faf2ff;
+    }
+    #bubble[data-tail="left"]::after, #bubble[data-tail="right"]::after {
+      top: calc(var(--tail-y) - 6px);
+      border-color: transparent;
+    }
+    #bubble[data-tail="left"]::after {
+      left: auto;
+      right: 100%;
+      border-right-color: #faf2ff;
+    }
+    #bubble[data-tail="right"]::after {
+      left: 100%;
+      border-left-color: #faf2ff;
+    }
+    #sync, #activity {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      margin: 0;
+      padding: 5px 9px;
+      border-radius: 12px;
+      background: #121a34e0;
+      color: #d7e0fb;
+      font-size: 12px;
+    }
+    #activity { left: auto; right: 12px; bottom: 44px; }
+    footer {
+      display: flex;
+      gap: 8px;
+      padding: 9px 12px 11px;
+      background: #19223c;
+      border-top: 1px solid #465281;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+    }
+    footer button {
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid #54618c;
+      background: #303d62;
+      color: #f6f4ff;
+      touch-action: manipulation;
+    }
+    button[aria-pressed="true"] {
+      background: #afc8ff;
+      color: #142343;
+      border-color: #d1e1ff;
+    }
+    button:focus-visible { outline: 3px solid #f3d4a3; outline-offset: -3px; }
+    #poke { flex: 1.2; background: #52679b; border-color: #879bcb; }
+    #poke:disabled { opacity: .65; cursor: default; }
+    #refill { flex: 0 0 44px; min-width: 44px; font-size: 21px; line-height: 1; }
+    #refill[data-needed] { border-color: #d7bda7; box-shadow: inset 0 0 0 1px #d7bda755; }
+    @media (max-height: 300px) {
+      footer { gap: 5px; padding: 4px 7px; }
+      footer button { min-height: 35px; font-size: 13px; }
+      #activity { bottom: 28px; }
+      #sync, #activity { padding: 3px 6px; font-size: 11px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #character, #character[data-pose="walk"], #character[data-pose="walk"] .leg,
+      #character[data-tail] .tail, .room[data-eating] #character[data-chewing] { animation: none; }
+      .room[data-moving], .room[data-moving] .figure { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main aria-label="鲸鲸的海底小窝">
+    <div class="room" data-place="rug">
+      <div class="table">
+        <button id="table-bowl" type="button" title="把饭碗拖到鲸鲸那里喂她"><span class="rice-dish" aria-hidden="true"></span></button>
+      </div>
+      <div class="figure">
+        <button id="character" aria-label="戳一下鲸鲸" data-pose="stand" data-frame="stand">
+          <span class="art" aria-hidden="true">
+            <span class="sprite leg leg-left"></span><span class="sprite leg leg-right"></span>
+            <span class="sprite tail"></span><span class="sprite body"></span>
+          </span>
+        </button>
+      </div>
+    </div>
+    <div id="drag-bowl" aria-hidden="true" hidden><span class="rice-dish"></span></div>
+    <p id="activity" hidden></p>
+    <p id="sync" role="status" hidden></p>
+  </main>
+  <div id="bubble" role="status" hidden><p id="bubble-text"></p></div>
+  <footer aria-label="和鲸鲸互动">
+    <button data-pose="stand" aria-pressed="true">站立</button>
+    <button data-pose="sit" aria-pressed="false">坐下</button>
+    <button data-pose="sleep" aria-pressed="false">小睡</button>
+    <button id="poke">戳一戳</button>
+    <button id="refill" type="button" aria-label="给鲸鲸添饭" title="给鲸鲸添饭">🍚</button>
+  </footer>
+  <!-- scene -->
+</body>
+</html>

@@ -1,0 +1,17 @@
+param([Parameter(Mandatory)][string]$OutputPage)
+
+$ErrorActionPreference = 'Stop'
+$page = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'index.html'))
+$script = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'scene.js'))
+$room = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'whale_nest_room.jpg')))
+$sprites = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'whale_nest_sprites.png')))
+$riceBowl = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'whale_rice_bowl.png')))
+$table = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'whale_nest_table.png')))
+$mealSpoon = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'whale_meal_spoon.png')))
+$mealHold = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'whale_meal_hold.png')))
+$page = $page.Replace('@ROOM@', $room).Replace('@SPRITES@', $sprites).Replace('@RICE_BOWL@', $riceBowl).Replace('@NEST_TABLE@', $table)
+$page = $page.Replace('@MEAL_SPOON@', $mealSpoon).Replace('@MEAL_HOLD@', $mealHold)
+$page = $page.Replace('<!-- scene -->', "<script>$script</script>")
+$destination = [IO.Path]::GetFullPath($OutputPage)
+[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
+[IO.File]::WriteAllText($destination, $page, [Text.UTF8Encoding]::new($false))

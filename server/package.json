@@ -1,0 +1,19 @@
+{
+  "name": "whale-chat-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env index.mjs",
+    "test": "node --test",
+    "setup": "node setup.mjs",
+    "create-owner": "node --env-file-if-exists=.env create-owner.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.1",
+    "web-push": "3.6.7"
+  }
+}

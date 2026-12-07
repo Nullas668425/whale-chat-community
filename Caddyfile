@@ -1,0 +1,3 @@
+{$WHALE_DOMAIN} {
+    reverse_proxy chat:3210
+}
