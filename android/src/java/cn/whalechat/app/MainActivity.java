@@ -82,16 +82,16 @@ import org.json.JSONArray;
 
 public final class MainActivity extends Activity {
     private static final String TAG = "WhaleChat";
-    private static final int BG = Color.rgb(237, 244, 251);
-    private static final int WHITE = Color.rgb(252, 254, 255);
-    private static final int INK = Color.rgb(16, 42, 67);
-    private static final int NAVY = Color.rgb(21, 58, 91);
-    private static final int SUB = Color.rgb(92, 121, 151);
-    private static final int BLUE = Color.rgb(25, 118, 210);
+    static final int BG = Color.rgb(237, 244, 251);
+    static final int WHITE = Color.rgb(252, 254, 255);
+    static final int INK = Color.rgb(16, 42, 67);
+    static final int NAVY = Color.rgb(21, 58, 91);
+    static final int SUB = Color.rgb(92, 121, 151);
+    static final int BLUE = Color.rgb(25, 118, 210);
     private static final int BLUE_DARK = Color.rgb(18, 76, 151);
-    private static final int CYAN = Color.rgb(31, 143, 151);
-    private static final int LINE = Color.rgb(216, 231, 243);
-    private static final int PALE = Color.rgb(232, 243, 252);
+    static final int CYAN = Color.rgb(31, 143, 151);
+    static final int LINE = Color.rgb(216, 231, 243);
+    static final int PALE = Color.rgb(232, 243, 252);
     private static final int RED = Color.rgb(178, 58, 72);
     private static final int GREEN = Color.rgb(33, 134, 106);
     private static final int NOTIFICATION_REQUEST = 405;
@@ -161,7 +161,7 @@ public final class MainActivity extends Activity {
     private boolean authPending;
     private int interactionGeneration;
     private int conversationGeneration;
-    private int pollTicks;
+    private long nextMembershipSync;
     private long cursor;
     private ListView list;
     private Timeline adapter;
@@ -170,6 +170,29 @@ public final class MainActivity extends Activity {
     private View connectionDot;
     private TextView empty;
     private EditText composer;
+    private boolean replyFeatures;
+    private long nextTypingHint;
+    private void signalTyping() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!resumed || currentGroup != null || !replyFeatures || api == null || !conversationOpen || now < nextTypingHint) return;
+        nextTypingHint = now + 1100;
+        ChatApi target = api;
+        network.execute(() -> {
+            try { target.json("POST", "/api/whales/typing", new JSONObject().put("typing", true)); }
+            catch (Exception ignored) { /* Optional signal, the next poll handles connectivity. */ }
+        });
+    }
+
+    private int showReplyProgress(ChatApi.Page page) {
+        String text = page.replyStatus;
+        replyFeatures = text != null;
+        if (text == null || text.isEmpty()) {
+            connection("已连接 · 刚刚同步", GREEN);
+            return replyFeatures ? 850 : 2500;
+        }
+        connection(text, text.contains("失败") ? RED : GREEN);
+        return text.endsWith("…") ? 500 : 2500;
+    }
     private View messageInput, composerTools;
     private LinearLayout voiceComposer;
     private TextView voiceStatus, voiceClock, voiceCancel, voicePreviewButton, voicePrimary;
@@ -246,20 +269,20 @@ public final class MainActivity extends Activity {
         return Math.round(number * getResources().getDisplayMetrics().density);
     }
 
-    private LinearLayout column() {
+    LinearLayout column() {
         LinearLayout result = new LinearLayout(this);
         result.setOrientation(LinearLayout.VERTICAL);
         return result;
     }
 
-    private LinearLayout row() {
+    LinearLayout row() {
         LinearLayout result = new LinearLayout(this);
         result.setOrientation(LinearLayout.HORIZONTAL);
         result.setGravity(Gravity.CENTER_VERTICAL);
         return result;
     }
 
-    private GradientDrawable surface(int color, float radius, int edge) {
+    GradientDrawable surface(int color, float radius, int edge) {
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
         background.setCornerRadius(dp(radius));
@@ -267,20 +290,20 @@ public final class MainActivity extends Activity {
         return background;
     }
 
-    private GradientDrawable gradient(float radius, int... colors) {
+    GradientDrawable gradient(float radius, int... colors) {
         GradientDrawable background = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR, colors);
         background.setCornerRadius(dp(radius));
         return background;
     }
 
-    private void pressBackground(View view, int color, float radius, int edge) {
+    void pressBackground(View view, int color, float radius, int edge) {
         view.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(0x242064C0),
                 surface(color, radius, edge), null));
     }
 
-    private TextView label(String value, float size, int color, boolean bold) {
+    TextView label(String value, float size, int color, boolean bold) {
         TextView text = new TextView(this);
         text.setText(value);
         text.setTextSize(size);
@@ -316,7 +339,7 @@ public final class MainActivity extends Activity {
         return view;
     }
 
-    private EditText field(String hint, int kind) {
+    EditText field(String hint, int kind) {
         EditText text = new EditText(this);
         text.setTextSize(16);
         text.setTextColor(INK);
@@ -378,7 +401,7 @@ public final class MainActivity extends Activity {
         page.setGravity(Gravity.CENTER);
         page.setPadding(dp(24), dp(24), dp(24), dp(24));
         page.addView(avatar(R.drawable.whale_portrait), new LinearLayout.LayoutParams(dp(82), dp(82)));
-        TextView title = label("正在连接鲸鲸…", 21, NAVY, true);
+        TextView title = label("正在连接" + getString(R.string.app_name) + "…", 21, NAVY, true);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(17), 0, 0);
         page.addView(title);
@@ -423,7 +446,7 @@ public final class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(dp(60), dp(60)));
         LinearLayout identityText = column();
         identityText.setPadding(dp(14), 0, 0, 0);
-        identityText.addView(label("鲸鲸聊天", 28, Color.WHITE, true));
+        identityText.addView(label(getString(R.string.app_name), 28, Color.WHITE, true));
         identityText.addView(label("换一个地方，继续我们的聊天。", 13, 0xFFD8F3FA, false));
         identity.addView(identityText, new LinearLayout.LayoutParams(0, -2, 1));
         hero.addView(identity, new LinearLayout.LayoutParams(-1, -2));
@@ -446,7 +469,7 @@ public final class MainActivity extends Activity {
         String title;
         String subtitle;
         if (mode == AuthMode.REGISTER) {
-            title = authStatus.bootstrapRequired ? "初始化主人账号" : "注册鲸鲸聊天";
+            title = authStatus.bootstrapRequired ? "初始化主人账号" : "注册" + getString(R.string.app_name);
             subtitle = authStatus.bootstrapRequired
                     ? "使用邮箱和密码创建实例管理员账号。"
                     : "在所选自建服务器注册。";
@@ -619,6 +642,11 @@ public final class MainActivity extends Activity {
             error.setVisibility(View.GONE);
             int generation = ++interactionGeneration;
             final AuthMode operation = mode;
+            Runnable enableRetry = () -> {
+                authPending = false;
+                submit.setEnabled(true);
+                submit.setText(submitLabel(operation));
+            };
             network.execute(() -> {
                 try {
                     if (operation == AuthMode.LOGIN) {
@@ -629,6 +657,7 @@ public final class MainActivity extends Activity {
                         main.post(() -> {
                             if (isDestroyed() || generation != interactionGeneration) return;
                             if (!commitSession(signedIn, cookie, loadedAccount, loadedGroups)) {
+                                enableRetry.run();
                                 showWarning(error, "无法安全保存登录会话。");
                             }
                         });
@@ -641,6 +670,7 @@ public final class MainActivity extends Activity {
                         main.post(() -> {
                             if (isDestroyed() || generation != interactionGeneration) return;
                             if (!commitSession(signedIn, cookie, loadedAccount, loadedGroups)) {
+                                enableRetry.run();
                                 showWarning(error, "无法安全保存登录会话。");
                             }
                         });
@@ -652,6 +682,7 @@ public final class MainActivity extends Activity {
                         main.post(() -> {
                             if (isDestroyed() || generation != interactionGeneration) return;
                             if (!commitSession(signedIn, cookie, loadedAccount, loadedGroups)) {
+                                enableRetry.run();
                                 showWarning(error, "无法安全保存登录会话。");
                             }
                         });
@@ -673,11 +704,7 @@ public final class MainActivity extends Activity {
                     Log.e(TAG, "Authentication request failed", failure);
                     main.post(() -> {
                         if (isDestroyed() || generation != interactionGeneration) return;
-                        authPending = false;
-                        if (submit.getParent() != null) {
-                            submit.setEnabled(true);
-                            submit.setText(submitLabel(operation));
-                        }
+                        enableRetry.run();
                         showWarning(error, describe(failure));
                     });
                 }
@@ -822,6 +849,9 @@ public final class MainActivity extends Activity {
         TextView settings = action("养鱼设置", WHITE, BLUE, LINE);
         settings.setOnClickListener(view -> community().settings());
         content.addView(settings, topMargin(dp(8)));
+        TextView whaleSpending = action("鲸鲸花费", WHITE, BLUE, LINE);
+        whaleSpending.setOnClickListener(view -> community().spending());
+        content.addView(whaleSpending, topMargin(dp(8)));
         TextView whaleInvites = action("鲸鱼邀请", WHITE, BLUE, LINE);
         whaleInvites.setOnClickListener(view -> community().invitations());
         content.addView(whaleInvites, topMargin(dp(8)));
@@ -880,9 +910,18 @@ public final class MainActivity extends Activity {
     }
 
     void openCommunityNest(long whaleId, long groupId, JSONObject info, boolean owned) {
+        openNest(whaleId, groupId, info, owned, false);
+    }
+
+    void openPersonalNest(ChatApi connection) {
+        if (api != connection || account == null) return;
+        openNest(account.id, 0, new JSONObject(), true, true);
+    }
+
+    private void openNest(long whaleId, long groupId, JSONObject info, boolean owned, boolean personal) {
         if (account == null || whaleNest != null) return;
         if (composer != null && composer.hasFocus()) closeKeyboard(composer);
-        WhaleNest nest = new WhaleNest(this, api, whaleId, groupId, info, owned);
+        WhaleNest nest = new WhaleNest(this, api, whaleId, groupId, info, owned, personal);
         whaleNest = nest;
         nest.setOnDismissListener(dialog -> {
             if (whaleNest == nest) whaleNest = null;
@@ -904,7 +943,7 @@ public final class MainActivity extends Activity {
         header.addView(topAvatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
         LinearLayout title = column();
         title.setPadding(dp(11), 0, 0, 0);
-        title.addView(label("鲸鲸聊天", 21, INK, true));
+        title.addView(label(getString(R.string.app_name), 21, INK, true));
         title.addView(label(account == null ? "" : account.email, 11, SUB, false));
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         TextView menu = action("⋯", PALE, BLUE, Color.TRANSPARENT);
@@ -984,7 +1023,7 @@ public final class MainActivity extends Activity {
         moreHistory = false;
         loadingOlder = false;
         polling = false;
-        pollTicks = 0;
+        nextMembershipSync = android.os.SystemClock.elapsedRealtime() + 30000;
         chatVisible = resumed;
         int generation = ++conversationGeneration;
         buildConversation(group);
@@ -1000,8 +1039,7 @@ public final class MainActivity extends Activity {
                     moreHistory = page.hasMore;
                     cursor = page.cursor;
                     refresh(true);
-                    connection("已连接", GREEN);
-                    nextPoll(2500);
+                    nextPoll(showReplyProgress(page));
                 });
             } catch (Exception failure) {
                 main.post(() -> {
@@ -1105,6 +1143,14 @@ public final class MainActivity extends Activity {
         composer.setPadding(dp(14), dp(11), dp(14), dp(11));
         composer.setMinHeight(dp(48));
         composer.setMaxLines(4);
+        EditText inputField = composer;
+        composer.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable text) {
+                if (inputField == composer && inputField.hasFocus() && text.length() > 0) signalTyping();
+            }
+        });
         composer.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4000)});
         input.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         TextView send = action("发送", BLUE, Color.WHITE, Color.TRANSPARENT);
@@ -1161,10 +1207,12 @@ public final class MainActivity extends Activity {
                         merge(page.messages);
                         refresh(position < 0);
                     }
-                    connection("已连接 · 刚刚同步", GREEN);
-                    pollTicks++;
-                    if (targetGroup != null && pollTicks % 12 == 0) refreshGroups(false);
-                    nextPoll(position >= 0 && page.cursor > position && page.hasMore ? 80 : 2500);
+                    int interval = showReplyProgress(page);
+                    if (targetGroup != null && android.os.SystemClock.elapsedRealtime() >= nextMembershipSync) {
+                        nextMembershipSync = android.os.SystemClock.elapsedRealtime() + 30000;
+                        refreshGroups(false);
+                    }
+                    nextPoll(position >= 0 && page.cursor > position && page.hasMore ? 80 : interval);
                 });
             } catch (Exception failure) {
                 main.post(() -> {
@@ -1380,6 +1428,10 @@ public final class MainActivity extends Activity {
         if (currentGroup != null) menu.getMenu().add(0, whalesId, 3, "群里的鲸鱼");
         int settingsId = index++;
         menu.getMenu().add(0, settingsId, 3, "养鱼设置");
+        int privateSettingsId = index++;
+        if (currentGroup == null) menu.getMenu().add(0, privateSettingsId, 3, "私聊设置");
+        int spendingId = index++;
+        menu.getMenu().add(0, spendingId, 3, "鲸鲸花费");
         int whaleInvitesId = index++;
         menu.getMenu().add(0, whaleInvitesId, 3, "鲸鱼邀请");
         int nestId = index;
@@ -1403,6 +1455,8 @@ public final class MainActivity extends Activity {
             }
             if (item.getItemId() == whalesId && currentGroup != null) { community().group(currentGroup.id); return true; }
             if (item.getItemId() == settingsId) { community().settings(); return true; }
+            if (item.getItemId() == privateSettingsId && currentGroup == null) { community().privateBehavior(); return true; }
+            if (item.getItemId() == spendingId) { community().spending(); return true; }
             if (item.getItemId() == whaleInvitesId) { community().invitations(); return true; }
             if (item.getItemId() == nestId) {
                 community().ownNest();
@@ -1678,7 +1732,7 @@ public final class MainActivity extends Activity {
         } else if (canNotify()) {
             startBackground(true);
         } else {
-            toast("请在系统设置中允许鲸鲸聊天的通知。");
+            toast("请在系统设置中允许" + getString(R.string.app_name) + "的通知。");
         }
     }
 
@@ -1687,7 +1741,7 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grants);
         if (requestCode == MICROPHONE_REQUEST) {
             if (grants.length == 0 || grants[0] != PackageManager.PERMISSION_GRANTED) {
-                toast("请在系统设置中允许鲸鲸聊天使用麦克风。");
+                toast("请在系统设置中允许" + getString(R.string.app_name) + "使用麦克风。");
             }
             return;
         }
@@ -3195,6 +3249,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == WhaleNest.WORKSHOP_FILES || request == WhaleNest.WORKSHOP_SAVE) {
+            if (whaleNest != null) whaleNest.finishWorkshop(request, result == RESULT_OK ? data : null);
+            return;
+        }
         if (request == Community.IMPORT) {
             if (result == RESULT_OK && data != null && whaleNest != null)
                 whaleNest.importPack(data.getData());

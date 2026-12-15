@@ -185,15 +185,8 @@
       background-size: 300% 300%;
       background-repeat: no-repeat;
     }
-    #character[data-frame^="eat-"] .body { background-position: center; background-size: 100% 100%; }
-    #character[data-frame="eat-hold"] .body {
-      background-image: url("data:image/png;base64,@MEAL_HOLD@");
-      transform: translateY(1.2%);
-    }
-    #character:is([data-frame="eat-lift"], [data-frame="eat-spoon"]) .body {
-      background-image: url("data:image/png;base64,@MEAL_SPOON@");
-    }
-    #character[data-frame="eat-chew"] .body { background-position: 0 100%; background-size: 300% 300%; }
+    #character[data-frame="eat-hold"] { --sprite-x: 50%; --sprite-y: 100%; }
+    #character:is([data-frame="eat-lift"], [data-frame="eat-spoon"]) { --sprite-x: 100%; --sprite-y: 100%; }
     #character[data-facing="left"] .art { transform: scaleX(-1); }
     .leg, .tail { display: none; }
     #character[data-pose="walk"] {

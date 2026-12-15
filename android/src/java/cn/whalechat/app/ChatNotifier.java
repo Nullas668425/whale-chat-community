@@ -63,7 +63,7 @@ public final class ChatNotifier extends Service {
         PendingIntent stop = PendingIntent.getService(this, 5, new Intent(this, ChatNotifier.class).setAction(STOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification connection = builder(CONNECTION_CHANNEL)
-                .setContentTitle("鲸鲸聊天")
+                .setContentTitle(getString(R.string.app_name))
                 .setContentText("后台提醒已开启")
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "关闭提醒", stop).build())
@@ -104,7 +104,8 @@ public final class ChatNotifier extends Service {
             for (int index = 0; index < 3 && !MainActivity.chatVisible; index++) {
                 ChatApi.Page page = api.after(cursor);
                 for (ChatApi.Message message : page.messages) {
-                    if (message.assistant && ChatApi.APP.equals(message.source)) hasReply = true;
+                    if (message.assistant && ChatApi.APP.equals(message.source)
+                            && !message.clientId.matches("community-job:[0-9]+:[1-9][0-9]*")) hasReply = true;
                 }
                 cursor = page.cursor;
                 if (!page.hasMore) break;

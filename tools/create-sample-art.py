@@ -111,17 +111,6 @@ def data_url(image, kind="png"):
 def main():
     room().save(NEST / "whale_nest_room.jpg", quality=90)
     states = ("stand", "blink", "happy", "sad", "shy", "sleep", "sit", "eat", "walk")
-    sheet = Image.new("RGBA", (720, 690))
-    for number, name in enumerate(states):
-        sheet.paste(whale(name), (number % 3 * 240, number // 3 * 230))
-    sheet.save(NEST / "whale_nest_sprites.png")
-    for name in ("hold", "spoon"):
-        actor = whale("eat")
-        if name == "spoon":
-            draw = ImageDraw.Draw(actor)
-            draw.line((60, 147, 80, 178), fill="#c19b77", width=6)
-            draw.ellipse((48, 139, 64, 151), fill="#ecd9b7")
-        actor.save(NEST / f"whale_meal_{name}.png")
     furniture().save(NEST / "whale_nest_table.png")
     bowls().save(NEST / "whale_rice_bowl.png")
     icon = Image.new("RGBA", (240, 240), "#163a50")

@@ -1,0 +1,84 @@
+
+.nest-skin {position:absolute;transform:translate(-50%,-50%);pointer-events:none;height:auto;max-width:none}
+#workshop {margin:auto;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;
+  background:#122539;color:#edf6fb;font:14px "Microsoft YaHei UI",sans-serif}
+#workshop[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#workshop header,#workshop footer,#workshop .kitLine,#kitModes,#workshop nav {
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#workshop header,#workshop footer {padding:12px 18px;background:#1e354d}
+#workshop footer button {flex:none}
+#workshop header strong {font-size:18px;letter-spacing:.06em}
+#kitBytes {font-size:12px;color:#b6c9de;margin-right:auto}
+#kitStatus {flex:1;font-size:13px;color:#a9e8e0;overflow-wrap:anywhere}
+#kitStatus.bad {color:#ffb99e}
+#workshop > section {min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,39%,480px)}
+#workshop .kitStage {display:flex;flex-direction:column;min-height:0;min-width:0}
+#kitScene {min-height:0;flex:1;display:flex}
+#kitModes {justify-content:center;padding:10px}
+#workshop aside {background:#192f46;min-height:0;display:flex;flex-direction:column}
+#workshop nav {flex-wrap:nowrap;gap:4px;padding:12px 12px 0}
+#workshop nav button {flex:1;padding:4px}
+#kitFields {padding:14px;overflow:auto;scrollbar-width:thin}
+#kitFields p {font-size:13px;color:#b8cce0;margin:12px 0;line-height:1.65}
+#kitFields label {display:flex;align-items:center;gap:10px;padding:7px 0;white-space:nowrap}
+#workshop input,#workshop select {color:#f3f8ff;font-size:14px;min-width:0;background:#10243a;
+  border:1px solid #47647c;border-radius:9px;padding:8px;accent-color:#8bdfd1}
+#kitFields input,#kitFields select {flex:1}
+#kitFields input[type=range] {padding:0}
+#kitFields output {width:60px;color:#acf2e2;font-size:12px;text-align:right}
+#workshop .kitLine {margin:8px 0}
+#workshop .kitStats {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.kitStats div {padding:12px;border-radius:12px;background:#243f58;color:#a9c6dc;font-size:12px}
+.kitStats strong {display:block;font-size:15px;color:#fff;margin-top:6px;overflow-wrap:anywhere}
+#workshop .frames button {width:54px;height:58px;padding:3px}
+#workshop .frames img {width:100%;height:100%;object-fit:contain}
+@media(max-width:690px) and (min-height:471px) {
+  #workshop > section {grid-template-columns:1fr;grid-template-rows:43% 57%}
+}
+@media(max-width:800px),(max-height:480px) {
+  #workshop header,#workshop footer {padding:6px 8px;gap:5px}
+  #workshop header strong {font-size:15px;margin-right:auto}
+  #workshop button {padding:5px 8px;font-size:13px;min-height:33px}
+  #kitModes {padding:4px}
+  #workshop select {padding:6px}
+  #kitStatus {font-size:11px}
+  #kitFields {padding:6px 12px}
+  #workshop nav {padding:6px 10px}
+}
+@media(max-width:430px){#kitBytes{display:none}}
+
+.roleList:not([hidden]) {display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;padding:2px 0;min-width:0}
+.roleTitle {display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:5px 0 7px}
+.roleTitle span {font-weight:400;color:#adc4d9;font-size:12px}
+#kitFields .roleList {display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));margin-bottom:6px;
+  max-height:175px;overflow:auto}
+#kitFields .roleList button.roleCard {max-width:none}
+.studio .roleList button.roleCard {
+  display:flex;position:relative;flex:0 0 78px;flex-direction:column;align-items:center;gap:3px;
+  font-size:12px;padding:5px 3px;border-radius:12px;background:#213e58;border-color:#49667f;
+  min-width:0;max-width:78px;
+}
+.studio .roleList .roleCard:is(:hover,:focus-visible) {background:#345977}
+.studio .roleList .roleCard[aria-pressed=true] {background:#254f5a;color:#aefff0;border-color:#90e6d4;box-shadow:inset 0 0 0 1px #90e6d4}
+.roleCard[aria-pressed=true]::after {content:'✓';position:absolute;top:3px;right:3px;color:#103c44;background:#90e6d4;border-radius:50%;font:bold 11px/15px Arial;width:15px}
+.roleCard img,.roleCard .sprite {display:block;position:static;width:50px;height:50px;object-fit:contain;background-position:0 0;flex:none}
+.roleCard span:last-child {max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#roleRail {justify-content:safe center}
+#roleRail[aria-busy] {opacity:.65;cursor:progress}
+#roleRail button.roleCard {flex:0 0 auto;max-width:118px;padding:2px 9px 2px 4px;flex-direction:row}
+#roleRail .roleCard span:last-child {min-width:0}
+#roleRail .roleCard::after {display:none}
+#roleRail .roleCard[aria-pressed=true] {background:#9be6db;color:#113c48}
+#roleRail img,#roleRail .sprite {width:34px;height:34px}
+@media(max-width:790px) {
+  #roleRail button.roleCard {padding:1px 3px}
+  #roleRail .roleCard span:last-child {display:none}
+}
+@media(max-width:615px) {
+  .studio .bar {flex-wrap:wrap;gap:4px}
+  .studio #stats {flex:1}
+  #roleRail {order:3;flex-basis:100%;padding:0}
+  #roleRail .roleCard span:last-child {display:block}
+  #roleRail button.roleCard {padding:1px 7px 1px 3px;min-height:32px}
+  #roleRail img,#roleRail .sprite {width:29px;height:29px}
+}

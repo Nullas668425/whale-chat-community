@@ -6,19 +6,21 @@ using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("安装鲸鲸聊天自建版")]
-[assembly: AssemblyProduct("鲸鲸聊天自建版")]
-[assembly: AssemblyVersion("0.9.9.0")]
-[assembly: AssemblyFileVersion("0.9.9.0")]
+[assembly: AssemblyTitle("安装" + Setup.Name)]
+[assembly: AssemblyProduct(Setup.Name)]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 internal static class Setup
 {
-    private const string Name = "鲸鲸聊天自建版";
+    internal const string Name = "鲸语湾";
     private const string App = "WhaleChatCommunity.exe";
     private const string Maintenance = "WhaleChatCommunityMaintenance.exe";
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WhaleChatCommunity";
     private static readonly string DefaultInstallRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "WhaleChatCommunity");
-    private static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Name + ".lnk");
+    private static readonly string ProgramsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+    private static readonly string Shortcut = Path.Combine(ProgramsFolder, Name + ".lnk");
+    private static readonly string PreviousShortcut = Path.Combine(ProgramsFolder, "鲸鲸聊天自建版.lnk");
 
     [STAThread]
     private static int Main(string[] args)
@@ -39,12 +41,12 @@ internal static class Setup
                 try { using (Process process = Process.GetProcessById(parent)) if (!process.WaitForExit(10000)) return 1; }
                 catch (ArgumentException) { }
                 Uninstall();
-                MessageBox.Show("鲸鲸聊天自建版已卸载。登录设置仍保存在当前用户的应用数据目录。", Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(Name + "已卸载。登录设置仍保存在当前用户的应用数据目录。", Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return 0;
             }
             if (args.Length == 1 && args[0] == "--uninstall")
             {
-                if (MessageBox.Show("确定卸载鲸鲸聊天自建版？", Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 0;
+                if (MessageBox.Show("确定卸载" + Name + "？", Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 0;
                 string temporary = Path.Combine(Path.GetTempPath(), "WhaleChatUninstall-" + Guid.NewGuid().ToString("N") + ".exe");
                 File.Copy(Assembly.GetExecutingAssembly().Location, temporary);
                 Process.Start(new ProcessStartInfo(temporary, "--commit-uninstall " + Process.GetCurrentProcess().Id) { UseShellExecute = true });
@@ -64,7 +66,7 @@ internal static class Setup
     {
         var form = new Form
         {
-            Text = "安装鲸鲸聊天自建版", Width = 650, Height = 345, StartPosition = FormStartPosition.CenterScreen,
+            Text = "安装" + Name, Width = 650, Height = 345, StartPosition = FormStartPosition.CenterScreen,
             FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
             BackColor = Color.FromArgb(239, 246, 253), Font = new Font("Microsoft YaHei UI", 10f)
         };
@@ -72,7 +74,7 @@ internal static class Setup
         if (fromFile != null) form.Icon = fromFile;
         form.Controls.Add(new Label
         {
-            Text = "安装鲸鲸聊天自建版", Font = new Font(form.Font.FontFamily, 22f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 56, 88),
+            Text = "安装" + Name, Font = new Font(form.Font.FontFamily, 22f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 56, 88),
             Bounds = new Rectangle(24, 19, 575, 45)
         });
         form.Controls.Add(new Label
@@ -92,7 +94,7 @@ internal static class Setup
         form.Controls.Add(path);
         var browse = new Button { Text = "浏览…", Bounds = new Rectangle(528, 130, 96, 31), TabStop = true };
         form.Controls.Add(browse);
-        var launch = new CheckBox { Text = "安装后打开鲸鲸聊天自建版", Checked = true, Bounds = new Rectangle(25, 178, 300, 30) };
+        var launch = new CheckBox { Text = "安装后打开" + Name, Checked = true, Bounds = new Rectangle(25, 178, 300, 30) };
         form.Controls.Add(launch);
         var install = new Button
         {
@@ -105,11 +107,12 @@ internal static class Setup
         form.Controls.Add(cancel);
         form.AcceptButton = install;
         form.CancelButton = cancel;
+        cancel.Click += (s, e) => form.Close();
         browse.Click += (s, e) =>
         {
             using (var dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "选择鲸鲸聊天自建版的安装文件夹";
+                dialog.Description = "选择" + Name + "的安装文件夹";
                 dialog.ShowNewFolderButton = true;
                 string current = SafeFullPath(path.Text);
                 while (!String.IsNullOrEmpty(current) && !Directory.Exists(current)) current = Path.GetDirectoryName(current);
@@ -199,7 +202,7 @@ internal static class Setup
             using (RegistryKey registration = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 registration.SetValue("DisplayName", Name);
-                registration.SetValue("DisplayVersion", "0.9.9");
+                registration.SetValue("DisplayVersion", "1.1.0");
                 registration.SetValue("InstallLocation", installRoot);
                 registration.SetValue("DisplayIcon", target);
                 registration.SetValue("UninstallString", "\"" + maintenancePath + "\" --uninstall");
@@ -209,7 +212,7 @@ internal static class Setup
         }
         catch (IOException error)
         {
-            throw new IOException("请关闭正在运行的鲸鲸聊天自建版，再重试安装。", error);
+            throw new IOException("请关闭正在运行的" + Name + "，再重试安装。", error);
         }
     }
 
@@ -235,6 +238,14 @@ internal static class Setup
         kind.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { target });
         kind.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { installRoot });
         kind.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+
+        if (File.Exists(PreviousShortcut))
+        {
+            object previousLink = shell.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shellInstance, new object[] { PreviousShortcut });
+            string previousTarget = (string)kind.InvokeMember("TargetPath", BindingFlags.GetProperty, null, previousLink, null);
+            if (String.Equals(previousTarget, Path.Combine(CurrentInstallRoot(), App), StringComparison.OrdinalIgnoreCase))
+                File.Delete(PreviousShortcut);
+        }
     }
 
     private static void Uninstall()

@@ -70,6 +70,7 @@ namespace WhaleChat
 
     public sealed class PageResult
     {
+        public string replyStatus { get; set; }
         public Message[] messages { get; set; }
         public ProfileSummary selfProfile { get; set; }
         public ProfileSummary[] profiles { get; set; }
@@ -91,6 +92,22 @@ namespace WhaleChat
     {
         public string origin { get; set; }
         public string cookie { get; set; }
+        public string email { get; set; }
+    }
+
+    public sealed class LoginPreferences
+    {
+        public string origin { get; set; }
+        public string email { get; set; }
+        public string password { get; set; }
+        public bool autoLogin { get; set; }
+        public bool paused { get; set; }
+
+        internal bool Matches(string server, string address)
+        {
+            return !String.IsNullOrEmpty(origin) && String.Equals(origin, ChatClient.NormalizeOrigin(server), StringComparison.Ordinal)
+                && !String.IsNullOrEmpty(email) && String.Equals(email, (address ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     public class ProfileSummary
@@ -202,37 +219,63 @@ namespace WhaleChat
         internal const string DefaultOrigin = LocalOrigin;
         internal static readonly string DataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WhaleChatCommunity");
         private static readonly string SessionFile = Path.Combine(DataDirectory, "session.dat");
+        private static readonly string LoginPreferencesFile = Path.Combine(DataDirectory, "login-preferences.dat");
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
         private readonly CookieContainer cookies = new CookieContainer();
         private readonly HttpClient http;
+        private readonly HttpClient modelTestHttp;
         private readonly Uri baseUri;
         internal string Origin { get; private set; }
 
         internal ChatClient(string origin, string cookie = null)
         {
-            Uri address;
-            if (!Uri.TryCreate((origin ?? "").Trim(), UriKind.Absolute, out address)
-                || (address.Scheme != "https" && !(address.Scheme == "http" && address.IsLoopback))
-                || address.AbsolutePath != "/" || address.Query != "" || address.Fragment != "" || address.UserInfo != "")
+            Origin = NormalizeOrigin(origin);
+            if (Origin == null)
                 throw new ArgumentException("请输入聊天服务器的 HTTPS 地址，本机可用 " + LocalOrigin + "。");
-
-            Origin = address.GetLeftPart(UriPartial.Authority);
             baseUri = new Uri(Origin + "/");
             if (!String.IsNullOrWhiteSpace(cookie)) cookies.SetCookies(baseUri, cookie);
-            http = new HttpClient(new HttpClientHandler { CookieContainer = cookies, AllowAutoRedirect = false })
+            HttpMessageHandler transport = baseUri.Scheme == "https"
+                ? (HttpMessageHandler)new HttpsCompatibilityHandler(baseUri, cookies)
+                : new HttpClientHandler { CookieContainer = cookies, AllowAutoRedirect = false };
+            http = new HttpClient(transport)
             {
                 BaseAddress = baseUri,
                 Timeout = TimeSpan.FromSeconds(15)
             };
+            modelTestHttp = new HttpClient(transport, disposeHandler: false)
+            {
+                BaseAddress = baseUri,
+                Timeout = TimeSpan.FromSeconds(90)
+            };
+        }
+
+        internal static string NormalizeOrigin(string origin)
+        {
+            Uri address;
+            if (!Uri.TryCreate((origin ?? "").Trim(), UriKind.Absolute, out address)
+                || (address.Scheme != "https" && !(address.Scheme == "http" && address.IsLoopback))
+                || address.AbsolutePath != "/" || address.Query != "" || address.Fragment != "" || address.UserInfo != "")
+                return null;
+            return address.GetLeftPart(UriPartial.Authority);
         }
 
         internal static SavedSession LoadSession()
         {
+            return ReadProtected<SavedSession>(SessionFile);
+        }
+
+        internal static LoginPreferences LoadLoginPreferences()
+        {
+            return ReadProtected<LoginPreferences>(LoginPreferencesFile);
+        }
+
+        private static T ReadProtected<T>(string file) where T : class
+        {
             try
             {
-                if (!File.Exists(SessionFile)) return null;
-                byte[] decrypted = ProtectedData.Unprotect(File.ReadAllBytes(SessionFile), null, DataProtectionScope.CurrentUser);
-                return new JavaScriptSerializer().Deserialize<SavedSession>(Encoding.UTF8.GetString(decrypted));
+                if (!File.Exists(file)) return null;
+                byte[] decrypted = ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser);
+                return new JavaScriptSerializer().Deserialize<T>(Encoding.UTF8.GetString(decrypted));
             }
             catch (IOException) { return null; }
             catch (CryptographicException) { return null; }
@@ -241,15 +284,35 @@ namespace WhaleChat
             catch (InvalidOperationException) { return null; }
         }
 
-        internal void SaveSession()
+        internal void SaveSession(string email)
         {
-            var session = new SavedSession { origin = Origin, cookie = cookies.GetCookieHeader(baseUri) };
-            byte[] payload = ProtectedData.Protect(Encoding.UTF8.GetBytes(json.Serialize(session)), null, DataProtectionScope.CurrentUser);
+            WriteProtected(SessionFile, new SavedSession { origin = Origin, cookie = cookies.GetCookieHeader(baseUri), email = email });
+        }
+
+        internal static void SaveLoginPreferences(LoginPreferences preferences)
+        {
+            WriteProtected(LoginPreferencesFile, preferences);
+        }
+
+        internal static void ClearLoginPreferences() { File.Delete(LoginPreferencesFile); }
+
+        private static void WriteProtected<T>(string path, T value)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(value));
+            byte[] payload = ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser);
             Directory.CreateDirectory(DataDirectory);
-            string temporary = SessionFile + ".new";
-            File.WriteAllBytes(temporary, payload);
-            if (File.Exists(SessionFile)) File.Replace(temporary, SessionFile, null);
-            else File.Move(temporary, SessionFile);
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".new";
+            try
+            {
+                File.WriteAllBytes(temporary, payload);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else
+                {
+                    try { File.Move(temporary, path); }
+                    catch (IOException) { if (!File.Exists(path)) throw; File.Replace(temporary, path, null); }
+                }
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
 
         internal static void ClearSession()
@@ -494,7 +557,8 @@ namespace WhaleChat
                     request.Content = new StringContent(json.Serialize(body), Encoding.UTF8, "application/json");
                 }
 
-                using (var response = await http.SendAsync(request))
+                var requestClient = endpoint == "/api/whales/model/test" ? modelTestHttp : http;
+                using (var response = await requestClient.SendAsync(request))
                 {
                     string payload = await response.Content.ReadAsStringAsync();
                     if (!response.IsSuccessStatusCode)
@@ -583,6 +647,10 @@ namespace WhaleChat
             }
         }
 
-        public void Dispose() { http.Dispose(); }
+        public void Dispose()
+        {
+            modelTestHttp.Dispose();
+            http.Dispose();
+        }
     }
 }

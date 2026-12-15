@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mediaStore, migrateMedia, directStickerBase } from './app-media.mjs';
+import { plainWhaleReply } from './community-replies.mjs';
 import { imageDigest, imageLimit } from './app-images.mjs';
 import { nestStorage } from './nest-memory.mjs';
 import { createCommunityData } from './community-data.mjs';
@@ -341,6 +342,7 @@ export function createStore(filename, modelKey) {
     importedStickerImage: db.prepare('SELECT mime, data, digest FROM qq_imported_stickers WHERE id = ?'),
     relinkSticker: db.prepare('UPDATE saved_stickers SET attachmentId = ? WHERE library = ? AND id = ?'),
     deleteSticker: db.prepare('DELETE FROM saved_stickers WHERE library = ? AND id = ?'),
+    labelSticker: db.prepare('UPDATE saved_stickers SET label = ? WHERE library = ? AND id = ?'),
     getSticker: db.prepare('SELECT attachmentId, digest FROM saved_stickers WHERE library = ? AND id = ?'),
     listUserStickers: db.prepare(`
       SELECT s.id, a.mime FROM saved_stickers s
@@ -549,7 +551,7 @@ export function createStore(filename, modelKey) {
     return {
       id,
       role,
-      text,
+      text: role === 'assistant' && whaleId != null ? plainWhaleReply(text, speakerName) : text,
       createdAt,
       source,
       conversationType,
@@ -568,6 +570,25 @@ export function createStore(filename, modelKey) {
 
   function appLibrary(conversationType, conversationId) {
     return 'whale:' + conversationType + ':' + conversationId;
+  }
+
+  function whaleLibrary(whaleId, membershipId) {
+    return `community-whale:${whaleId}:${membershipId ?? 'private'}`;
+  }
+
+  function whaleStickerLibraries(accountId, privateOnly = false) {
+    const whale = community.ownWhale(accountId);
+    if (!whale) return [];
+    const libraries = [{ name: '私聊', library: whaleLibrary(whale.id, null) }];
+    if (privateOnly) return libraries;
+    const groups = db.prepare(`SELECT gw.id, g.name FROM group_whales gw JOIN chat_groups g ON g.id = gw.groupId
+      JOIN group_members gm ON gm.groupId = g.id AND gm.accountId = ? WHERE gw.whaleId = ?`).all(accountId, whale.id);
+    return [...libraries,
+      ...groups.map(group => ({ name: group.name, library: whaleLibrary(whale.id, group.id) }))];
+  }
+
+  function loadWhaleSticker(library, id) {
+    return statements.appStickerImage.get(library, id);
   }
 
   function saveSticker(library, attachmentId, digest, label = '') {
@@ -897,6 +918,38 @@ export function createStore(filename, modelKey) {
       const row = this.bridgeImage(conversationType, conversationId, messageId, attachmentId);
       if (!row) return null;
       return transaction(() => saveSticker(appLibrary(conversationType, conversationId), attachmentId, row.digest, label));
+    },
+    listWhaleStickers(accountId, job = null, privateOnly = false) {
+      const libraries = job ? [{ name: '', library: whaleLibrary(job.whaleId, job.membershipId) }] : whaleStickerLibraries(accountId, privateOnly);
+      return libraries.flatMap(({ name, library }) => statements.appStickerList.all(library).map(row => ({
+        ...row, scope: name, url: `/api/attachments/whale-stickers/${row.id}`,
+      }))).sort((a, b) => b.id - a.id);
+    },
+    saveWhaleSticker(job, conversationType, conversationId, messageId, attachmentId, label) {
+      if (!community.joinedContext(job) || messageId <= (job.since ?? 0)) return null;
+      const row = statements.appImageForBridge.get(attachmentId, messageId, conversationType, conversationId);
+      if (!row) return null;
+      const data = row.data ?? media.imageBytes(row.assetId);
+      if (!data || data.length > imageLimit) return null;
+      return transaction(() => saveSticker(whaleLibrary(job.whaleId, job.membershipId), attachmentId,
+        row.digest ?? imageDigest(data), label));
+    },
+    whaleStickerForReply(job, id) {
+      if (!community.joinedContext(job)) return null;
+      const row = loadWhaleSticker(whaleLibrary(job.whaleId, job.membershipId), id);
+      if (!row || (!row.data && !row.assetId)) return null;
+      return { ...row, kind: 'image', digest: row.digest ?? imageDigest(row.data ?? media.imageBytes(row.assetId)) };
+    },
+    whaleStickerPreview(accountId, id) {
+      for (const { library } of whaleStickerLibraries(accountId)) {
+        const row = loadWhaleSticker(library, id);
+        if (row) return row;
+      }
+      return null;
+    },
+    manageWhaleSticker(accountId, id, label) {
+      return transaction(() => whaleStickerLibraries(accountId).some(({ library }) =>
+        (label === undefined ? statements.deleteSticker.run(library, id) : statements.labelSticker.run(label, library, id)).changes > 0));
     },
     importQqSticker(image, label) {
       return transaction(() => {

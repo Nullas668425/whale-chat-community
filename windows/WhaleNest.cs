@@ -17,12 +17,12 @@ namespace WhaleChat
     {
         private Window nestWindow;
 
-        private void OpenWhaleNest(long whaleId, long groupId, NestDetails details, bool owned)
+        private void OpenWhaleNest(long whaleId, long groupId, NestDetails details, bool owned, bool personal = false)
         {
             try
             {
                 WebViewRuntime.Register();
-                OpenNestWindow(whaleId, groupId, details, owned);
+                OpenNestWindow(whaleId, groupId, details, owned, personal);
             }
             catch (Exception error)
             {
@@ -32,13 +32,13 @@ namespace WhaleChat
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private void OpenNestWindow(long whaleId, long groupId, NestDetails details, bool owned)
+        private void OpenNestWindow(long whaleId, long groupId, NestDetails details, bool owned, bool personal)
         {
             if (nestWindow != null)
             {
                 nestWindow.Close();
             }
-            var window = new WhaleNestWindow(client, whaleId, groupId, details, owned);
+            var window = new WhaleNestWindow(client, whaleId, groupId, details, owned, personal);
             window.Closed += (s, e) => nestWindow = null;
             window.Show();
             nestWindow = window;
@@ -54,17 +54,25 @@ namespace WhaleChat
             private readonly JavaScriptSerializer wire = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
             private readonly string visitEndpoint;
             private readonly string storageKey;
+            private readonly bool personal;
+            private readonly bool studio;
+            private readonly bool workshop;
+            private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+            private bool presenceStarted;
             private object pack;
             private WebView2 view;
             private bool closed;
 
-            internal WhaleNestWindow(ChatClient connection, long whaleId, long groupId, NestDetails details, bool owned)
+            internal WhaleNestWindow(ChatClient connection, long whaleId, long groupId, NestDetails details, bool owned, bool personal)
             {
                 this.connection = connection;
                 Title = details.whale.name + "的小窝";
                 pack = details.pack;
+                this.personal = personal;
+                studio = !personal && details.studio;
+                workshop = owned && studio;
                 visitEndpoint = "/api/whales/" + whaleId + "/nest/visit?group=" + groupId;
-                storageKey = connection.Origin + "#" + whaleId;
+                storageKey = connection.Origin + (personal ? "#personal-" : "#") + whaleId;
                 Icon = Asset("icon.png");
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI, Segoe UI");
                 Width = 950;
@@ -80,14 +88,18 @@ namespace WhaleChat
                 back.Click += (s, e) => Close();
                 DockPanel.SetDock(back, Dock.Right);
                 header.Children.Add(back);
-                if (owned)
+                if (owned && !personal)
                 {
                     var import = MakeButton("导入素材包", false);
-                    import.Click += async (s, e) => await ImportAsync();
+                    import.Click += async (s, e) =>
+                    {
+                        if (studio) Send(new { type = "openPacks" });
+                        else await ImportAsync();
+                    };
                     DockPanel.SetDock(import, Dock.Right);
                     header.Children.Add(import);
                 }
-                header.Children.Add(Label("戳一戳 · 喂饭", 13, Paint("#D3DEFF")));
+                header.Children.Add(Label(studio ? "点家具互动 · 装修时拖动" : "戳一戳 · 喂饭", 13, Paint("#D3DEFF")));
                 DockPanel.SetDock(header, Dock.Top);
                 root.Children.Add(header);
                 root.Children.Add(surface);
@@ -97,6 +109,8 @@ namespace WhaleChat
                 Closed += (s, e) =>
                 {
                     closed = true;
+                    lifetime.Cancel();
+                    lifetime.Dispose();
                     if (view != null) view.Dispose();
                 };
             }
@@ -157,24 +171,135 @@ namespace WhaleChat
 
             private async Task ReceiveAsync(string message)
             {
-                if (closed || String.IsNullOrEmpty(message) || message.Length > 512) return;
+                if (closed || String.IsNullOrEmpty(message) || message.Length > (workshop ? 8000000 : 32000)) return;
+                if (workshop && (message.StartsWith("{\"type\":\"saveTheme\"", StringComparison.Ordinal)
+                    || message.StartsWith("{\"type\":\"bundleExport\"", StringComparison.Ordinal)))
+                {
+                    await WorkshopAsync(message);
+                    return;
+                }
+                if (message.Length > 32000) return;
                 NestRequest item;
                 try { item = wire.Deserialize<NestRequest>(message); }
                 catch (Exception) { return; }
                 if (item == null) return;
                 if (item.type == "ready")
                 {
-                    Send(new { type = "configuration", memory = true, pack, storageKey });
+                    Send(new { type = "configuration", memory = true, pack, storageKey, studio });
+                    if (personal && !presenceStarted)
+                    {
+                        presenceStarted = true;
+                        await PollPresenceAsync(lifetime.Token);
+                    }
                     return;
                 }
-                if (item.type != "event" || !NestRequest.ValidId(item.id)
-                    || (item.action != "enter" && item.action != "poke" && item.action != "feed")) return;
+                if (studio && item.type == "studio" && NestRequest.ValidId(item.id))
+                {
+                    try
+                    {
+                        var result = await connection.JsonAsync<object>(System.Net.Http.HttpMethod.Post,
+                            visitEndpoint.Replace("/visit?", "/studio?"), wire.DeserializeObject(message));
+                        Send(result);
+                    }
+                    catch (Exception) { Send(new { type = "studio", id = item.id, error = "同步失败，请检查连接并重试" }); }
+                    return;
+                }
+                if (item.type != "event" || !NestRequest.ValidId(item.id)) return;
+                if (personal)
+                {
+                    await RecordPersonalEventAsync(item, lifetime.Token);
+                    return;
+                }
+                if (item.action != "enter" && item.action != "poke" && item.action != "feed") return;
                 try
                 {
                     await connection.JsonAsync<object>(System.Net.Http.HttpMethod.Post, visitEndpoint, item);
                     Send(new { id = item.id, status = "done", reply = item.action == "poke" ? "噗噜！" : null });
                 }
                 catch (Exception) { Send(new { id = item.id, status = "failed" }); }
+            }
+
+            private async Task RecordPersonalEventAsync(NestRequest item, CancellationToken cancellation)
+            {
+                if (item.action == "feed") return;
+                try
+                {
+                    var result = await connection.SaveNestEventAsync(item);
+                    if (closed || result.id != item.id) return;
+                    Send(result);
+                    var waiting = System.Diagnostics.Stopwatch.StartNew();
+                    for (int attempt = 0; result.status == "pending" && waiting.ElapsedMilliseconds < 92000; attempt++)
+                    {
+                        await Task.Delay(attempt < 12 ? 450 : 1200, cancellation);
+                        result = await connection.NestEventAsync(item.id);
+                        if (closed) return;
+                        Send(result);
+                    }
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception) { Send(new { id = item.id, status = "failed" }); }
+            }
+
+            private async Task PollPresenceAsync(CancellationToken cancellation)
+            {
+                try
+                {
+                    while (!cancellation.IsCancellationRequested)
+                    {
+                        try
+                        {
+                            if (WindowState != WindowState.Minimized)
+                            {
+                                var presence = await connection.NestPresenceAsync();
+                                if (presence.qqBusy.HasValue)
+                                    Send(new { type = "presence", qqBusy = presence.qqBusy.Value });
+                            }
+                        }
+                        catch (Exception) { Send(new { type = "presence", qqBusy = false }); }
+                        await Task.Delay(1800, cancellation);
+                    }
+                }
+                catch (OperationCanceledException) { }
+            }
+
+            private sealed class WorkshopRequest
+            {
+                public string type { get; set; }
+                public object pack { get; set; }
+                public string data { get; set; }
+            }
+
+            private async Task WorkshopAsync(string message)
+            {
+                try
+                {
+                    var cmd = wire.Deserialize<WorkshopRequest>(message);
+                    if (cmd.type == "bundleExport")
+                    {
+                        byte[] bytes = Convert.FromBase64String(cmd.data);
+                        if (bytes.Length < 22 || bytes[0] != 80 || bytes[1] != 75) throw new ArgumentException();
+                        var dialog = new Microsoft.Win32.SaveFileDialog {
+                            FileName = "小窝素材包.zip", Filter = "小窝素材包（ZIP）|*.zip", DefaultExt = ".zip"
+                        };
+                        if (dialog.ShowDialog(this) != true)
+                        {
+                            Send(new { type = "themeResult", error = "已取消导出" });
+                            return;
+                        }
+                        File.WriteAllBytes(dialog.FileName, bytes);
+                        Send(new { type = "themeResult", exported = true });
+                        return;
+                    }
+                    if (cmd.type != "saveTheme") return;
+                    await connection.JsonAsync<object>(System.Net.Http.HttpMethod.Put, "/api/whales/me/nest",
+                        cmd.pack ?? (object)new { reset = true });
+                    pack = cmd.pack;
+                    Send(new { type = "themeResult", saved = true });
+                }
+                catch (Exception error)
+                {
+                    Send(new { type = "themeResult", error = Reason(error, "未完成，请检查图片大小和服务端版本。") });
+                }
             }
 
             private async Task ImportAsync()

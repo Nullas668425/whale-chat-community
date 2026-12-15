@@ -54,7 +54,7 @@ try {
 } finally { $writer.Dispose() }
 
 $application = Join-Path $output 'WhaleChatCommunity.exe'
-$applicationInputs = @('Program.cs', 'ChatClient.cs', 'MainWindow.cs', 'Profiles.cs', 'ChatImages.cs', 'ChatVoice.cs', 'MicrophoneRecorder.cs', 'WhaleNest.cs', 'WebViewRuntime.cs', 'Community.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+$applicationInputs = @('Program.cs', 'ChatClient.cs', 'HttpsCompatibilityProxy.cs', 'MainWindow.cs', 'Profiles.cs', 'ChatImages.cs', 'ChatVoice.cs', 'MicrophoneRecorder.cs', 'WhaleNest.cs', 'WebViewRuntime.cs', 'Community.cs', 'WhaleManagement.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 $wpfReferences = @('PresentationCore.dll', 'PresentationFramework.dll', 'WindowsBase.dll', 'UIAutomationTypes.dll') | ForEach-Object { '/r:' + (Join-Path $wpf $_) }
 & $compiler /nologo /optimize+ /target:winexe /platform:anycpu /utf8output "/win32icon:$icon" "/out:$application" $wpfReferences /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.Security.dll /r:System.Drawing.dll "/resource:$(Join-Path $assets 'whale.jpg'),whale.jpg" "/resource:$(Join-Path $assets 'icon-192.png'),icon.png" "/resource:$nestPage,whale_nest.html" $webViewReferences $webViewResources $applicationInputs
 if ($LASTEXITCODE -ne 0) { throw 'Windows 应用编译失败。' }

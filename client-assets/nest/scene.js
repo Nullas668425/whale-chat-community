@@ -1,4 +1,22 @@
-(() => {
+// Keep older community and personal servers on the original wire protocol.
+const host = window.chrome?.webview;
+function boot(config) {
+  if(config.type!=='configuration') return;
+  host?.removeEventListener('message',onConfig);
+  if(config.studio) {
+    openStudio(config,message=>{
+      const raw=JSON.stringify(message);
+      if(host) host.postMessage(raw); else window.WhaleNestHost?.emit(raw);
+    });
+  } else legacy(config);
+}
+function onConfig(event){boot(event.data);}
+window.whaleNestReceive=boot;
+host?.addEventListener('message',onConfig);
+const ready=JSON.stringify({type:'ready'});
+if(host) host.postMessage(ready); else window.WhaleNestHost?.emit(ready);
+
+function legacy(config) {
   const character = document.querySelector('#character');
   const room = character.closest('.room');
   const figure = character.parentElement;
@@ -631,5 +649,5 @@
   reducedMotion.addEventListener?.('change', refreshMotion);
   new ResizeObserver(queueBubblePosition).observe(scene);
   scheduleIdle();
-  send({ type: 'ready' });
-})();
+  receive(config);
+}

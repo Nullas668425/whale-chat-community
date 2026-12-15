@@ -17,6 +17,7 @@ import { createPushQueue, pushEndpoint, pushSubscription, vapidSettings } from '
 import { createStore } from './storage.mjs';
 import { createCommunityApi, messageTargets } from './community-api.mjs';
 import { createModelWorker, modelEndpoint } from './community-model.mjs';
+import { defaultUsdToCny } from './community-behavior.mjs';
 
 const maxBody = 64 * 1024;
 const sessionAge = 90 * 24 * 60 * 60;
@@ -124,12 +125,17 @@ export function loadConfig(env = process.env) {
     throw new Error('WHALE_MODEL_KEY 需要使用 32 字节随机密钥的十六进制形式。');
   const endpoints = new Set((env.WHALE_MODEL_ENDPOINTS || 'https://api.openai.com/v1/chat/completions,https://api.deepseek.com/chat/completions')
     .split(',').map(value => modelEndpoint(value.trim())));
+  const customModelDnsUrl = env.WHALE_CUSTOM_MODEL_DNS_URL ? new URL(env.WHALE_CUSTOM_MODEL_DNS_URL) : undefined;
+  if (customModelDnsUrl && (customModelDnsUrl.protocol !== 'https:' || customModelDnsUrl.username || customModelDnsUrl.password
+      || customModelDnsUrl.search || customModelDnsUrl.hash)) throw new Error('WHALE_CUSTOM_MODEL_DNS_URL 需要填写 HTTPS DNS JSON 接口地址。');
+  const usdToCny = Number(env.WHALE_USD_TO_CNY?.trim() || defaultUsdToCny);
+  if (!Number.isFinite(usdToCny) || usdToCny <= 0) throw new Error('WHALE_USD_TO_CNY 需要填写正数。');
   return {
     publicPort,
     publicBind,
     origin,
     bootstrapToken,
-    modelKey, endpoints,
+    modelKey, endpoints, allowCustomEndpoints: env.WHALE_ALLOW_CUSTOM_MODEL_ENDPOINTS === 'true', customModelDnsUrl, usdToCny,
     database: path.join(dataDirectory, 'whale-chat.sqlite'),
     tls: directTls(origin, certFile, keyFile),
     vapid: vapidSettings(env.WHALE_VAPID_PUBLIC_KEY, env.WHALE_VAPID_PRIVATE_KEY, env.WHALE_VAPID_SUBJECT),
@@ -318,12 +324,12 @@ async function staticResponse(request, response, pathname, directory) {
   response.end(request.method === 'HEAD' ? undefined : body);
 }
 
-export function createChatServer(config, { logger = console, pushSend, mailer, completeModel } = {}) {
+export function createChatServer(config, { logger = console, pushSend, mailer, completeModel, listModels } = {}) {
   if (config.database !== ':memory:') {
     mkdirSync(path.dirname(config.database), { recursive: true, mode: 0o700 });
   }
   const store = createStore(config.database, config.modelKey);
-  const worker = createModelWorker(store, config.endpoints, completeModel);
+  const worker = createModelWorker(store, config, completeModel, listModels);
   const bootstrapHash = digest(config.bootstrapToken);
   const push = createPushQueue({ store, vapid: config.vapid, send: pushSend, logger });
   const sendMail = mailer || createSmtpMailer(config.smtp, logger);
@@ -335,6 +341,10 @@ export function createChatServer(config, { logger = console, pushSend, mailer, c
   const mediaLimit = rateLimiter(400, 60_000);
   const uploadLimit = rateLimiter(280, 60_000);
   const writeLimit = rateLimiter(45, 60_000);
+  // Room refreshes and edit heartbeats share a separate budget across devices.
+  const typingLimit = rateLimiter(180, 60_000);
+  const timelineLimit = rateLimiter(420, 60_000);
+  const studioLimit = rateLimiter(150, 60_000);
 
   function cookie(value, maxAge) {
     return `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
@@ -365,7 +375,8 @@ export function createChatServer(config, { logger = console, pushSend, mailer, c
   }
 
   const handleCommunity = createCommunityApi({
-    store, worker, endpoints: config.endpoints, HttpError, readJson, sendJson, membership,
+    store, worker, endpoints: config.endpoints, allowCustomEndpoints: config.allowCustomEndpoints,
+    usdToCny: config.usdToCny, HttpError, readJson, sendJson, membership,
   });
 
   function outgoingImage(body, account) {
@@ -618,7 +629,18 @@ export function createChatServer(config, { logger = console, pushSend, mailer, c
       }
       return;
     }
-    if (!read) writeLimit(String(account.id));
+    if (route === 'POST /api/whales/typing') {
+      typingLimit(String(account.id));
+      const body = await readJson(request, 128);
+      if (!body || body.typing !== true || Object.keys(body).length !== 1) throw new HttpError(400, '输入状态无效。');
+      store.community.turns.typing(account.id);
+      sendJson(response, 200, {ok:true});
+      return;
+    }
+    if (!read) {
+      const studio = /^\/api\/whales\/[1-9]\d*\/nest\/studio$/u.test(url.pathname);
+      (studio ? studioLimit : writeLimit)(String(account.id));
+    }
     if (route === 'PUT /api/me') {
       const profile = parseProfile(await readJson(request, profileBodyLimit), HttpError);
       sendJson(response, 200, { account: store.updateProfile(account.id, profile) });
@@ -637,9 +659,20 @@ export function createChatServer(config, { logger = console, pushSend, mailer, c
       sendAttachment(request, response, { mime: 'image/jpeg', data: avatar.data });
       return;
     }
-    if (read) (url.pathname.includes('/api/whales/') ? mediaLimit : apiLimit)(String(account.id));
+    if (read) {
+      const timeline = /^\/api\/(?:private\/|groups\/[1-9]\d*\/)?messages$/u.test(url.pathname);
+      (timeline ? timelineLimit : url.pathname.includes('/api/whales/') ? mediaLimit : apiLimit)(String(account.id));
+    }
     if (await handleCommunity(request, response, url, account)) return;
 
+    const whaleSticker = /^\/api\/attachments\/whale-stickers\/([1-9]\d*)$/u.exec(url.pathname);
+    if (read && whaleSticker) {
+      const id = Number(whaleSticker[1]);
+      const attachment = Number.isSafeInteger(id) ? store.whaleStickerPreview(account.id, id) : null;
+      if (!attachment || (!attachment.assetId && !attachment.data)) throw new HttpError(404, '找不到这个表情。');
+      await deliverAttachment(request, response, attachment);
+      return;
+    }
     if (route === 'GET /api/attachments/stickers') {
       sendJson(response, 200, { stickers: store.listUserStickers(account) });
       return;
@@ -701,6 +734,7 @@ export function createChatServer(config, { logger = console, pushSend, mailer, c
       const limit = integerParameter(url.searchParams, 'limit', { min: 1, max: 100, fallback: 50 });
       if (after !== undefined && before !== undefined) throw new HttpError(400, '请选择一个分页方向。');
       sendJson(response, 200, {
+        replyStatus: store.community.turns.progress(account.id),
         ...store.listConversation({ conversationType: 'private', conversationId: `account:${account.id}`, after, before, limit }),
         selfProfile: profileSummary(account),
       });
@@ -737,6 +771,7 @@ export function createChatServer(config, { logger = console, pushSend, mailer, c
       const limit = integerParameter(url.searchParams, 'limit', { min: 1, max: 100, fallback: 50 });
       if (after !== undefined && before !== undefined) throw new HttpError(400, '请选择一个分页方向。');
       sendJson(response, 200, {
+        replyStatus: store.community.turns.progress(account.id, groupId),
         ...store.listConversation({
           conversationType: 'group',
           conversationId: String(groupId),
@@ -893,7 +928,7 @@ async function main() {
   const config = loadConfig();
   const app = createChatServer(config);
   await app.start();
-  console.log(`鲸鲸聊天自建版 ${config.origin}`);
+  console.log(`鲸语湾 ${config.origin}`);
   process.once('SIGINT', () => { void app.close(); });
   process.once('SIGTERM', () => { void app.close(); });
 }

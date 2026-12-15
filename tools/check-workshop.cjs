@@ -1,0 +1,188 @@
+// Browser acceptance with a temporary native bridge. No production credentials or room writes.
+const { chromium } = require('playwright-core');
+const assert=require('node:assert/strict');
+const { pathToFileURL }=require('node:url');
+const path=require('node:path');
+const fs=require('node:fs');
+const dist=path.resolve(__dirname,'../windows/dist/chat');
+const example=require('../examples/moonlit-nest.json');
+const png=(data)=>({name:'art.png',mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
+(async()=>{
+ const {newLife,defaults}=await import('../server/nest-engine.mjs');
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try {
+ const page=await browser.newPage({viewport:{width:950,height:640}});
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+ page.setDefaultTimeout(8000);
+ await page.addInitScript(room=>{
+   window.WhaleNestHost={emit:raw=>{
+     const q=JSON.parse(raw);
+     if(q.type==='saveTheme') {
+       if(window.rejectSwitch) {
+         window.whaleNestReceive({type:'themeResult',error:'测试保存失败'});return;
+       }
+       window.saved=q.pack;
+       window.whaleNestReceive({type:'themeResult',saved:true});return;
+     }
+     if(q.type==='bundleExport'){
+       window.zip=q.data;
+       window.whaleNestReceive({type:'themeResult',exported:true});return;
+     }
+     window.whaleNestReceive(q.type==='ready'?{type:'configuration',studio:true,pack:null,storageKey:location.hash||'primary'}:{...room,owner:location.hash!=='#guest',type:'studio',id:q.id});
+   }};
+ },{layout:defaults(),life:newLife(0),now:0,paused:false,owner:true,revision:1});
+ await page.goto(pathToFileURL(path.join(dist,'whale_nest.html')).href);
+ const click=name=>page.getByRole('button',{name,exact:true}).first().click();
+ const pick=async(name,file)=>{
+   const [chooser]=await Promise.all([page.waitForEvent('filechooser'),click(name)]);
+   await chooser.setFiles(file);
+   await page.waitForFunction(()=>!document.querySelector('#workshop footer').inert);
+   await page.waitForTimeout(100);
+ };
+ const shot=name=>page.screenshot({path:path.join(dist,'kit-'+name+'.png')});
+ const saveZip=async()=>{
+   await page.evaluate(()=>window.zip=null);
+   await page.locator('#kitExport').click();
+   await page.waitForFunction(()=>window.zip);
+   return {name:'test.zip',mimeType:'application/zip',buffer:Buffer.from(await page.evaluate(()=>window.zip),'base64')};
+ };
+ const names=()=>page.locator('#roleRail .roleCard span:last-child').allTextContents();
+ const active=()=>page.locator('#roleRail [aria-pressed=true]').innerText();
+ const builtin=['大肥鱼','小狐狸','小紫鲸'];
+ await page.waitForSelector('#roleRail .roleCard');
+ assert.deepEqual(await names(),builtin);
+ await shot('quick-roles');
+ await click('切换到小狐狸');
+ assert.equal(await active(),'小狐狸');
+ assert.equal(await page.evaluate(()=>window.saved.outfits[0].target),'acorn-fox');
+ assert.equal(await page.evaluate(()=>window.saved.background),undefined);
+ await click('素材工坊');
+ await click('角色');
+ assert.equal(await page.locator('#kitFields .roleCard').count(),3);
+ await shot('library');
+ await click('选择小紫鲸');
+ assert.equal(await page.getByLabel('角色标识').inputValue(),example.name);
+ await click('选择大肥鱼');
+ await click('选择小狐狸');
+ assert.equal(await page.getByLabel('试穿').locator('option').count(),2);
+ await click('选择小紫鲸');
+ await click('取消');
+ assert.equal(await active(),'小狐狸');
+ await page.evaluate(()=>window.rejectSwitch=true);
+ await click('切换到小紫鲸');
+ assert.equal(await active(),'小狐狸');
+ assert.equal(await page.locator('#toast').innerText(),'测试保存失败');
+ await page.evaluate(()=>window.rejectSwitch=false);
+ await click('切换到大肥鱼');
+ await click('素材工坊');
+ await pick('导入素材包',path.resolve(__dirname,'../examples/moonlit-nest.json'));
+ await page.waitForSelector('#pet.custom');
+ await shot('old');
+ const checkStage=async()=>assert.ok(await page.locator('#floor').evaluate(el=>{
+   const floor=el.getBoundingClientRect(),port=el.parentNode.getBoundingClientRect();
+   return floor.left>=port.left-1 && floor.top>=port.top-1 && floor.right<=port.right+1 && floor.bottom<=port.bottom+1;
+ }));
+ await checkStage();
+ await click('取消');
+ assert.equal(await page.locator('#pet.custom').count(),0);
+ await click('素材工坊');
+ await click('房间');
+ await pick('选择背景图',png(example.background));
+ assert.equal(await page.locator('#pet.custom').count(),0);
+ const room=await saveZip();
+ await click('家具');
+ await page.getByLabel('家具类型').selectOption('chair');
+ await pick('更换图片',png(example.table));
+ assert.equal(await page.locator('[data-key=chair] .nest-skin').count(),1);
+ const furniture=await saveZip();
+ await click('角色');
+ await page.getByLabel('角色标识').fill('紫鲸');
+ await pick('添加动作帧',png(example.actions.stand[0].image));
+ await page.getByLabel('编辑动作').selectOption('walk');
+ await pick('添加动作帧',example.actions.walk.map(f=>png(f.image)));
+ await click('定格');
+ await shot('role');
+ const role=await saveZip();
+ await click('服装');
+ await click('新增服装');
+ await pick('添加动作帧',png(example.actions.happy[0].image));
+ const suit=await saveZip();
+ await click('主题');
+ const all=await saveZip();
+ await click('取消');
+ await click('素材工坊');
+ await pick('导入素材包',suit);
+ assert.match(await page.locator('#kitStatus').innerText(),/不匹配/);
+ for(const file of [room,furniture,role,suit]){
+    await pick('导入素材包',file);
+    assert.match(await page.locator('#kitStatus').innerText(),/已预览/);
+ }
+ await click('应用并同步');
+ const saved=await page.evaluate(()=>window.saved);
+ assert.equal(saved.role,'紫鲸');
+ assert.equal(saved.outfits[0].target,'紫鲸');
+ assert.equal(saved.actions.walk.length,2);
+ assert.equal(saved.skins.chair.image,example.table);
+ assert.ok(saved.background);
+ assert.deepEqual(await names(),[...builtin,'紫鲸']);
+ await click('切换到小狐狸');
+ const fox=await page.evaluate(()=>window.saved);
+ assert.equal(fox.background,saved.background);
+ assert.deepEqual(fox.skins,saved.skins);
+ assert.equal(fox.role,'acorn-fox');
+ await click('切换到紫鲸');
+ assert.deepEqual(await page.evaluate(()=>window.saved),saved);
+ await click('素材工坊');
+ await pick('导入素材包',all);
+ await page.setViewportSize({width:390,height:740});
+ await shot('phone');await checkStage();
+ assert.equal(await page.locator('#workshop').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ await click('预览恢复默认外观');
+ await click('应用并同步');
+ assert.equal(await page.evaluate(()=>window.saved),null);
+ assert.equal(await page.locator('#pet.custom').count(),0);
+ await page.reload();
+ await page.waitForSelector('#roleRail .roleCard');
+ assert.deepEqual(await names(),[...builtin,'紫鲸']);
+ await click('切换到紫鲸');
+ assert.deepEqual(await page.evaluate(()=>window.saved.actions),saved.actions);
+ assert.deepEqual(await page.evaluate(()=>window.saved.outfits),saved.outfits);
+ assert.equal(await page.evaluate(()=>window.saved.background),undefined);
+ await page.waitForTimeout(200);
+ await shot('phone-roles');
+ await click('素材工坊');
+ await click('角色');
+ await shot('phone-library');
+ await checkStage();
+ await click('取消');
+ await page.evaluate(()=>location.hash='second');
+ await page.reload();
+ await page.waitForSelector('#roleRail .roleCard');
+ assert.deepEqual(await names(),builtin);
+ await click('素材工坊');
+ await pick('导入素材包',role);
+ await pick('导入素材包',suit);
+ await click('角色');
+ await click('选择小狐狸');
+ await page.getByLabel('角色标识').fill('秋日小狐');
+ await click('选择小紫鲸');
+ await click('选择小狐狸');
+ assert.equal(await page.getByLabel('试穿').locator('option').count(),2);
+ await click('应用并同步');
+ assert.deepEqual(await names(),[...builtin,'紫鲸','秋日小狐']);
+ await page.reload();
+ await page.waitForSelector('#roleRail .roleCard');
+ await click('切换到秋日小狐');
+ assert.equal(await page.evaluate(()=>window.saved.outfits[0].target),'秋日小狐');
+ await click('切换到紫鲸');
+ assert.deepEqual(await page.evaluate(()=>window.saved.outfits),saved.outfits);
+ await page.evaluate(()=>location.hash='guest');
+ await page.reload();
+ await page.waitForSelector('#stats b');
+ assert.equal(await page.locator('#roleRail').isVisible(),false);
+ assert.deepEqual(await names(),[]);
+ assert.deepEqual(errors,[]);
+ console.log('One-tap switching, rollback, persistence, account/visitor isolation, legacy preview/cancel, five ZIP exports/imports, wardrobe match, phone layout, apply and reset passed.');
+ } finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

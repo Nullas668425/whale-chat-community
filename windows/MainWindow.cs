@@ -40,12 +40,31 @@ namespace WhaleChat
         private readonly List<GroupInfo> groupItems = new List<GroupInfo>();
         private readonly List<Invitation> invitations = new List<Invitation>();
         private ChatClient client;
+        private LoginPreferences loginPreferences;
         private Account account;
         private GroupInfo currentGroup;
         private TextBlock connection;
+        private bool replyFeatures;
+        private DateTime nextTypingHint;
+        private async void SignalTyping()
+        {
+            if (!replyFeatures || currentGroup != null || client == null || DateTime.UtcNow < nextTypingHint) return;
+            nextTypingHint = DateTime.UtcNow.AddMilliseconds(1100);
+            try { await client.JsonAsync<object>(HttpMethod.Post, "/api/whales/typing", new { typing = true }); }
+            catch (Exception) { /* Optional short-lived hint. Sending and polling handle connection failures. */ }
+        }
+
+        private void ShowReplyProgress(string status)
+        {
+            replyFeatures = status != null;
+            bool busy = !String.IsNullOrEmpty(status) && status.EndsWith("…", StringComparison.Ordinal);
+            polling.Interval = TimeSpan.FromMilliseconds(busy ? 500 : replyFeatures && IsActive ? 850 : 2500);
+            connection.Text = catchup ? "正在同步消息…" : String.IsNullOrEmpty(status) ? "已连接 · 刚刚同步" : status;
+        }
         private TextBlock currentTitle;
         private TextBlock currentSubtitle;
         private TextBlock accountName;
+        private Button privateSettingsButton;
         private Button groupMembersButton;
         private Button groupInviteButton;
         private StackPanel groupList;
@@ -60,7 +79,7 @@ namespace WhaleChat
         private bool loadingConversation;
         private bool hasOlder;
         private bool catchup;
-        private int pollTicks;
+        private DateTime nextMembershipSync;
         private long cursor;
         private long olderCursor;
         private string pendingId;
@@ -69,7 +88,7 @@ namespace WhaleChat
 
         internal MainWindow(bool autoConnect, bool initialize = true)
         {
-            Title = "鲸鲸 · 聊天";
+            Title = Program.AppName;
             Width = 1120;
             Height = 780;
             MinWidth = 760;
@@ -96,21 +115,42 @@ namespace WhaleChat
                 polling.Stop();
                 if (client != null) client.Dispose();
             };
-            if (initialize) Loaded += async (s, args) =>
-            {
-                var previous = autoConnect ? ChatClient.LoadSession() : null;
-                if (previous != null && !String.IsNullOrWhiteSpace(previous.cookie))
-                    await ResumeAsync(previous);
-                else
-                    await InitializeAuthAsync("", "");
-            };
+            if (initialize) Loaded += async (s, args) => await StartAuthenticationAsync(autoConnect);
         }
 
-        private async Task InitializeAuthAsync(string origin, string notice)
+        private async Task StartAuthenticationAsync(bool restore)
+        {
+            loginPreferences = restore ? ChatClient.LoadLoginPreferences() : null;
+            var previous = restore ? ChatClient.LoadSession() : null;
+            if (previous != null && !String.IsNullOrEmpty(previous.cookie)
+                && (loginPreferences == null || CanAutomaticallySignIn(previous.origin, previous.email ?? loginPreferences.email)))
+            {
+                await ResumeAsync(previous);
+                return;
+            }
+            string origin = previous != null ? previous.origin : loginPreferences == null ? "" : loginPreferences.origin;
+            string email = previous != null ? previous.email : loginPreferences == null ? "" : loginPreferences.email;
+            if (CanAutomaticallySignIn(origin, email)) await SignInWithRememberedPasswordAsync();
+            else await InitializeAuthAsync(origin, "", email);
+        }
+
+        private bool CanAutomaticallySignIn(string origin, string email)
+        {
+            return loginPreferences != null && loginPreferences.autoLogin && !loginPreferences.paused
+                && !String.IsNullOrEmpty(loginPreferences.password) && loginPreferences.Matches(origin, email);
+        }
+
+        private void UpdateLoginPreferences(LoginPreferences preferences)
+        {
+            ChatClient.SaveLoginPreferences(preferences);
+            loginPreferences = preferences;
+        }
+
+        private async Task InitializeAuthAsync(string origin, string notice, string email = "")
         {
             if (String.IsNullOrWhiteSpace(origin))
             {
-                ShowAuth(AuthMode.Login, new AuthStatus { registrationOpen = true }, "", notice, "");
+                ShowAuth(AuthMode.Login, new AuthStatus { registrationOpen = true }, "", notice, email);
                 return;
             }
             ShowAuthLoading();
@@ -132,7 +172,7 @@ namespace WhaleChat
                 };
                 if (String.IsNullOrWhiteSpace(notice)) notice = "暂时无法连接服务器，请检查网络后重试。";
             }
-            ShowAuth(AuthMode.Login, status, origin, notice, "");
+            ShowAuth(AuthMode.Login, status, origin, notice, email);
         }
 
         private void ShowAuthLoading()
@@ -145,7 +185,7 @@ namespace WhaleChat
                 VerticalAlignment = VerticalAlignment.Center
             };
             center.Children.Add(BrandMark(54));
-            var text = Label("正在连接鲸鲸…", 17, Navy, true, new Thickness(0, 16, 0, 0));
+            var text = Label("正在连接" + Program.AppName + "…", 17, Navy, true, new Thickness(0, 16, 0, 0));
             text.HorizontalAlignment = HorizontalAlignment.Center;
             center.Children.Add(text);
             content.Children.Add(center);
@@ -153,6 +193,12 @@ namespace WhaleChat
 
         private void ShowAuth(AuthMode mode, AuthStatus status, string origin, string notice, string emailValue)
         {
+            if (mode == AuthMode.Login && loginPreferences != null)
+            {
+                if (String.IsNullOrWhiteSpace(origin)) origin = loginPreferences.origin;
+                if (String.IsNullOrWhiteSpace(emailValue) && loginPreferences.Matches(origin, loginPreferences.email))
+                    emailValue = loginPreferences.email;
+            }
             polling.Stop();
             content.Children.Clear();
             var stage = new Grid { Margin = new Thickness(28) };
@@ -175,7 +221,7 @@ namespace WhaleChat
             };
             scene.Children.Add(artFrame);
             var slogan = new StackPanel { Margin = new Thickness(42, 38, 42, 0), VerticalAlignment = VerticalAlignment.Top };
-            slogan.Children.Add(Label("鲸鲸", 31, White, true));
+            slogan.Children.Add(Label(Program.AppName, 31, White, true));
             slogan.Children.Add(Label("在同一个地方，继续我们的聊天。", 15, Paint("#D9F4FF"), false, new Thickness(0, 6, 0, 0)));
             scene.Children.Add(slogan);
             var privacy = new Border
@@ -189,18 +235,19 @@ namespace WhaleChat
 
             var form = new StackPanel
             {
-                Width = 410, HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28)
+                MaxWidth = 410, Margin = new Thickness(22, 12, 22, 12)
             };
-            Grid.SetColumn(form, 1);
-            stage.Children.Add(form);
+            var formScroll = new ScrollViewer { Content = form, VerticalContentAlignment = VerticalAlignment.Center,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            Grid.SetColumn(formScroll, 1);
+            stage.Children.Add(formScroll);
 
             string title;
             string subtitle;
             switch (mode)
             {
                 case AuthMode.Register:
-                    title = status.bootstrapRequired ? "初始化自建服务器" : "加入鲸鲸聊天";
+                    title = status.bootstrapRequired ? "初始化自建服务器" : "加入" + Program.AppName;
                     subtitle = "使用邮箱和密码注册。创建首个账号时需要实例初始化密钥。";
                     break;
                 case AuthMode.RegisterVerify:
@@ -217,7 +264,7 @@ namespace WhaleChat
                     break;
                 default:
                     title = "欢迎回来";
-                    subtitle = "用邮箱和密码登录鲸鲸聊天。";
+                    subtitle = "用邮箱和密码登录" + Program.AppName + "。";
                     break;
             }
             form.Children.Add(Label(title, 29, Ink, true));
@@ -232,17 +279,17 @@ namespace WhaleChat
             form.Children.Add(tabs);
             var server = Input("https://服务器地址", origin);
             form.Children.Insert(0, Field("自建服务器地址", server));
-            registerTab.Click += (s, args) => ShowAuth(AuthMode.Register, status, server.Text, "", emailValue);
-            ((Button)tabs.Children[0]).Click += (s, args) => ShowAuth(AuthMode.Login, status, server.Text, "", emailValue);
+            var email = Input("邮箱", emailValue);
+            registerTab.Click += (s, args) => ShowAuth(AuthMode.Register, status, server.Text, "", email.Text);
+            ((Button)tabs.Children[0]).Click += (s, args) => ShowAuth(AuthMode.Login, status, server.Text, "", email.Text);
             ((Button)tabs.Children[2]).Click += async (s, args) =>
             {
                 AuthStatus targetStatus = status;
                 try { using (var probe = new ChatClient(server.Text)) targetStatus = await probe.StatusAsync(); }
                 catch (Exception) { }
-                ShowAuth(AuthMode.Reset, targetStatus, server.Text, "", emailValue);
+                ShowAuth(AuthMode.Reset, targetStatus, server.Text, "", email.Text);
             };
 
-            var email = Input("邮箱", emailValue);
             email.IsEnabled = mode != AuthMode.RegisterVerify && mode != AuthMode.ResetVerify;
             form.Children.Add(Field("邮箱", email));
 
@@ -282,6 +329,53 @@ namespace WhaleChat
             }
 
             var error = Label(notice, 12, Alert, false, new Thickness(0, 11, 0, 0));
+            var remember = new CheckBox { Content = "记住地址和密码", Foreground = Navy, FontSize = 13 };
+            var automatic = new CheckBox { Content = "自动登录", Foreground = Navy, FontSize = 13, Margin = new Thickness(16, 0, 0, 0) };
+            if (mode == AuthMode.Login)
+            {
+                var saved = loginPreferences;
+                remember.IsChecked = saved != null && (!String.IsNullOrEmpty(saved.password) || saved.autoLogin);
+                automatic.IsChecked = saved != null && saved.autoLogin;
+                var options = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+                options.Children.Add(remember);
+                options.Children.Add(automatic);
+                form.Children.Add(options);
+                Action fillSavedPassword = () =>
+                {
+                    var preferred = loginPreferences;
+                    if (preferred == null || String.IsNullOrEmpty(preferred.password)) return;
+                    password.Password = remember.IsChecked == true && preferred.Matches(server.Text, email.Text) ? preferred.password : "";
+                };
+                fillSavedPassword();
+                server.TextChanged += (s, args) => fillSavedPassword();
+                email.TextChanged += (s, args) => fillSavedPassword();
+                automatic.Checked += (s, args) => remember.IsChecked = true;
+                automatic.Unchecked += (s, args) =>
+                {
+                    if (loginPreferences == null || !loginPreferences.autoLogin) return;
+                    try
+                    {
+                        UpdateLoginPreferences(new LoginPreferences
+                        {
+                            origin = loginPreferences.origin, email = loginPreferences.email, password = loginPreferences.password
+                        });
+                        ChatClient.ClearSession();
+                    }
+                    catch (Exception) { error.Text = "无法更新本机的自动登录设置。"; }
+                };
+                remember.Unchecked += (s, args) =>
+                {
+                    try
+                    {
+                        bool hadPassword = loginPreferences != null && !String.IsNullOrEmpty(loginPreferences.password);
+                        UpdateLoginPreferences(new LoginPreferences());
+                        ChatClient.ClearSession();
+                        automatic.IsChecked = false;
+                        if (hadPassword) password.Clear();
+                    }
+                    catch (Exception) { error.Text = "无法清除本机保存的登录信息。"; }
+                };
+            }
             form.Children.Add(error);
             if (!status.emailDeliveryConfigured && mode == AuthMode.Reset)
             {
@@ -298,7 +392,7 @@ namespace WhaleChat
             if (mode == AuthMode.Reset && !status.emailDeliveryConfigured)
             {
                 submit.Content = "邮件找回暂未开放";
-                submit.IsEnabled = false;
+                form.IsEnabled = false;
             }
             form.Children.Add(submit);
 
@@ -315,15 +409,16 @@ namespace WhaleChat
                     {
                         if (String.IsNullOrWhiteSpace(actualEmail) || String.IsNullOrWhiteSpace(password.Password))
                             throw new ArgumentException("请填写邮箱和密码。");
-                        var candidate = new ChatClient(actualOrigin);
-                        try
+                        string enteredPassword = password.Password;
+                        await SignInAsync(actualOrigin, actualEmail, enteredPassword, signedOrigin =>
                         {
-                            AuthResult result = await candidate.LoginAsync(actualEmail, password.Password);
-                            Account signedIn = result.account ?? (await candidate.MeAsync()).account;
-                            GroupsResult groups = await candidate.GroupsAsync();
-                            await ActivateAsync(candidate, signedIn, groups);
-                        }
-                        catch { candidate.Dispose(); throw; }
+                            bool keep = remember.IsChecked == true;
+                            UpdateLoginPreferences(new LoginPreferences
+                            {
+                                origin = keep ? signedOrigin : null, email = keep ? actualEmail : null,
+                                password = keep ? enteredPassword : null, autoLogin = keep && automatic.IsChecked == true
+                            });
+                        });
                     }
                     else if (mode == AuthMode.Register)
                     {
@@ -341,6 +436,7 @@ namespace WhaleChat
                                 bootstrap == null ? null : bootstrap.Password);
                             Account signedIn = result.account ?? (await candidate.MeAsync()).account;
                             GroupsResult groups = await candidate.GroupsAsync();
+                            ResetSavedLoginAfterRegistration();
                             await ActivateAsync(candidate, signedIn, groups);
                         }
                         catch { candidate.Dispose(); throw; }
@@ -355,6 +451,7 @@ namespace WhaleChat
                             AuthResult result = await candidate.RegisterVerifyAsync(actualEmail, code.Text.Trim());
                             Account signedIn = result.account ?? (await candidate.MeAsync()).account;
                             GroupsResult groups = await candidate.GroupsAsync();
+                            ResetSavedLoginAfterRegistration();
                             await ActivateAsync(candidate, signedIn, groups);
                         }
                         catch { candidate.Dispose(); throw; }
@@ -373,49 +470,104 @@ namespace WhaleChat
                         if ((password.Password ?? "").Length < 10) throw new ArgumentException("新密码至少需要 10 个字符。");
                         using (var candidate = new ChatClient(actualOrigin))
                             await candidate.ResetVerifyAsync(actualEmail, code.Text.Trim(), password.Password);
+                        if (loginPreferences != null && loginPreferences.Matches(actualOrigin, actualEmail))
+                            UpdateLoginPreferences(new LoginPreferences { origin = loginPreferences.origin, email = loginPreferences.email });
                         ShowAuth(AuthMode.Login, status, actualOrigin, "密码已重置，请用新密码登录。", actualEmail);
                     }
                 }
                 catch (Exception ex)
                 {
-                    error.Text = Reason(ex, "操作失败，请稍后重试。");
+                    string fallback = ex is HttpRequestException ? "无法连接到服务器，请确认服务已启动后再试。" : "操作失败，请稍后重试。";
+                    error.Text = Reason(ex, fallback);
                 }
                 finally
                 {
                     submit.IsEnabled = true;
-                    submit.Content = mode == AuthMode.Login ? "登录" :
-                        mode == AuthMode.Register ? "注册并进入" : mode == AuthMode.Reset ? "发送验证码" :
-                        mode == AuthMode.RegisterVerify ? "验证并进入" : "验证并重置";
                 }
             };
             email.Focus();
         }
 
+        private async Task SignInAsync(string origin, string email, string password, Action<string> verified)
+        {
+            var candidate = new ChatClient(origin);
+            try
+            {
+                AuthResult result = await candidate.LoginAsync(email, password);
+                Account current = result.account ?? (await candidate.MeAsync()).account;
+                if (current == null) throw new IOException("服务器没有返回账号资料。");
+                GroupsResult groups = await candidate.GroupsAsync();
+                if (verified != null) verified(candidate.Origin);
+                await ActivateAsync(candidate, current, groups);
+            }
+            catch { if (client != candidate) candidate.Dispose(); throw; }
+        }
+
+        private async Task SignInWithRememberedPasswordAsync()
+        {
+            var saved = loginPreferences;
+            ShowAuthLoading();
+            string notice;
+            try { await SignInAsync(saved.origin, saved.email, saved.password, null); return; }
+            catch (Exception error)
+            {
+                notice = Reason(error, "暂时无法自动登录。");
+                if (IsUnauthorized(error))
+                {
+                    notice = "保存的密码已失效，请重新输入。";
+                    var stopped = new LoginPreferences { origin = saved.origin, email = saved.email };
+                    loginPreferences = stopped;
+                    try { ChatClient.SaveLoginPreferences(stopped); }
+                    catch (Exception) { notice += " 无法更新本机的登录设置。"; }
+                }
+            }
+            await InitializeAuthAsync(saved.origin, notice, saved.email);
+        }
+
+        private void ResetSavedLoginAfterRegistration()
+        {
+            if (loginPreferences == null) return;
+            ChatClient.ClearLoginPreferences();
+            loginPreferences = null;
+        }
+
         private async Task ResumeAsync(SavedSession previous)
         {
             ShowAuthLoading();
-            var candidate = new ChatClient(previous.origin, previous.cookie);
-            Exception failure = null;
+            ChatClient candidate = null;
+            Exception failure;
             try
             {
+                candidate = new ChatClient(previous.origin, previous.cookie);
                 Account current = (await candidate.MeAsync()).account;
                 GroupsResult groups = await candidate.GroupsAsync();
                 await ActivateAsync(candidate, current, groups);
+                return;
             }
             catch (Exception error)
             {
+                if (candidate != null && client != candidate) candidate.Dispose();
                 failure = error;
-                candidate.Dispose();
-                ChatClient.ClearSession();
             }
-            if (failure != null)
-                await InitializeAuthAsync(previous.origin,
-                    IsUnauthorized(failure) ? "登录已过期，请重新登录。" : Reason(failure, "暂时无法恢复连接。"));
+            if (IsUnauthorized(failure))
+            {
+                ChatClient.ClearSession();
+                if (loginPreferences != null && CanAutomaticallySignIn(previous.origin, previous.email ?? loginPreferences.email))
+                {
+                    await SignInWithRememberedPasswordAsync();
+                    return;
+                }
+            }
+            await InitializeAuthAsync(previous.origin,
+                IsUnauthorized(failure) ? "登录已过期，请重新登录。" : Reason(failure, "暂时无法恢复连接。"), previous.email);
         }
 
         private async Task ActivateAsync(ChatClient signedIn, Account signedAccount, GroupsResult result)
         {
             if (signedAccount == null) throw new IOException("服务器没有返回账号资料。");
+            if (loginPreferences == null || CanAutomaticallySignIn(signedIn.Origin, signedAccount.email))
+                signedIn.SaveSession(signedAccount.email);
+            else ChatClient.ClearSession();
             if (client != null && client != signedIn) client.Dispose();
             client = signedIn;
             account = signedAccount;
@@ -428,7 +580,6 @@ namespace WhaleChat
             if (result.invitations != null) invitations.AddRange(result.invitations);
             currentGroup = null;
             BuildShell();
-            signedIn.SaveSession();
             await LoadConversationAsync(null);
             polling.Start();
             if (client == signedIn && account != null && account.profilePending)
@@ -499,6 +650,10 @@ namespace WhaleChat
             settings.Margin = new Thickness(0, 0, 0, 8);
             settings.Click += async (s, args) => await ShowWhaleSettingsAsync();
             bottom.Children.Add(settings);
+            var whaleSpending = MakeButton("鲸鲸花费", false);
+            whaleSpending.Margin = new Thickness(0, 0, 0, 8);
+            whaleSpending.Click += async (s, args) => await ShowWhaleSpendingAsync();
+            bottom.Children.Add(whaleSpending);
             var whaleInvites = MakeButton("鲸鱼邀请", false);
             whaleInvites.Margin = new Thickness(0, 0, 0, 8);
             whaleInvites.Click += async (s, args) => await ShowWhaleInvitationsAsync();
@@ -527,6 +682,9 @@ namespace WhaleChat
             info.Children.Add(currentSubtitle);
             header.Children.Add(info);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            privateSettingsButton = MakeButton("私聊设置", false);
+            privateSettingsButton.Click += async (s, args) => await ShowPrivateBehaviorAsync();
+            actions.Children.Add(privateSettingsButton);
             groupMembersButton = MakeButton("群成员", false);
             groupMembersButton.Margin = new Thickness(0, 0, 7, 0);
             groupMembersButton.Click += async (s, args) => await ShowMembersAsync();
@@ -544,21 +702,22 @@ namespace WhaleChat
             return Card(header, White, Line, 18, new Thickness(18, 12, 16, 12));
         }
 
-        private void UpdateHeader()
+        private void UpdateHeader(bool preserveStatus = false)
         {
             if (currentTitle == null) return;
+            privateSettingsButton.Visibility = currentGroup == null ? Visibility.Visible : Visibility.Collapsed;
             groupWhalesButton.Visibility = currentGroup == null ? Visibility.Collapsed : Visibility.Visible;
             groupMembersButton.Visibility = currentGroup == null ? Visibility.Collapsed : Visibility.Visible;
             groupInviteButton.Visibility = currentGroup != null && currentGroup.isOwner ? Visibility.Visible : Visibility.Collapsed;
             if (currentGroup == null)
             {
                 currentTitle.Text = "我的鲸鱼";
-                currentSubtitle.Text = "私聊";
+                if (!preserveStatus) currentSubtitle.Text = "私聊";
             }
             else
             {
                 currentTitle.Text = currentGroup.name;
-                currentSubtitle.Text = currentGroup.memberCount + " 位成员 · " + (currentGroup.isOwner ? "由你创建" : "群聊");
+                if (!preserveStatus) currentSubtitle.Text = currentGroup.memberCount + " 位成员 · " + (currentGroup.isOwner ? "由你创建" : "群聊");
             }
         }
 
@@ -675,7 +834,7 @@ namespace WhaleChat
                 else currentGroup = updated;
             }
             RefreshSidebar();
-            UpdateHeader();
+            UpdateHeader(timeline != null);
         }
 
         private async Task LoadConversationAsync(GroupInfo group)
@@ -708,6 +867,7 @@ namespace WhaleChat
                 Render(true);
                 RefreshSidebar();
                 UpdateHeader();
+                ShowReplyProgress(first.replyStatus);
                 polling.Start();
             }
             catch (Exception error)
@@ -830,6 +990,7 @@ namespace WhaleChat
                 ReadDraft(out text, out media);
                 placeholder.Visibility = text.Length == 0 && media.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 var editor = (RichTextBox)s;
+                if (editor == draft && editor.IsKeyboardFocusWithin && text.Length > 0) SignalTyping();
                 if (media.Count == 0 && !editor.IsUndoEnabled)
                 {
                     editor.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
@@ -1005,12 +1166,14 @@ namespace WhaleChat
             try
             {
                 bool changed = false;
+                string progress = null;
                 for (int page = 0; page < 4; page++)
                 {
                     PageResult result = currentGroup == null
                         ? await active.MessagesAsync("&after=" + cursor.ToString(CultureInfo.InvariantCulture))
                         : await active.GroupMessagesAsync(currentGroup.id, "&after=" + cursor.ToString(CultureInfo.InvariantCulture));
                     if (client != active || generation != profileConversationGeneration) return;
+                    progress = result.replyStatus;
                     changed = ApplyProfiles(result) || changed;
                     changed = Merge(result.messages) || changed;
                     long next = Math.Max(result.cursor, (result.messages ?? new Message[0]).Select(item => item.id).DefaultIfEmpty().Max());
@@ -1024,9 +1187,12 @@ namespace WhaleChat
                     changed = true;
                 }
                 if (changed) Render(timeline.VerticalOffset >= timeline.ScrollableHeight - 90);
-                connection.Text = catchup ? "正在同步消息…" : "已连接 · 刚刚同步";
-                pollTicks++;
-                if (pollTicks % 6 == 0 && !sending) await RefreshGroupsAsync();
+                ShowReplyProgress(progress);
+                if (DateTime.UtcNow >= nextMembershipSync && !sending)
+                {
+                    nextMembershipSync = DateTime.UtcNow.AddSeconds(15);
+                    await RefreshGroupsAsync();
+                }
             }
             catch (Exception error)
             {
@@ -1113,6 +1279,7 @@ namespace WhaleChat
                 if (result.message == null) throw new IOException("聊天服务未确认发送。");
                 Merge(new[] {result.message});
                 ClearPending();
+                if (replyFeatures) polling.Interval = TimeSpan.FromMilliseconds(450);
             }
             catch (Exception error)
             {
@@ -1261,12 +1428,21 @@ namespace WhaleChat
         {
             CloseWhaleNest();
             var active = client;
+            string email = account == null ? "" : account.email;
             client = null;
+            account = null;
             ClearVoiceComposer();
             ClearPending();
             polling.Stop();
             ChatClient.ClearSession();
-            await InitializeAuthAsync(active == null ? ChatClient.DefaultOrigin : active.Origin, "");
+            string notice = "";
+            if (loginPreferences != null && loginPreferences.autoLogin)
+            {
+                loginPreferences.paused = true;
+                try { ChatClient.SaveLoginPreferences(loginPreferences); }
+                catch (Exception) { notice = "无法在本机暂停自动登录。"; }
+            }
+            await InitializeAuthAsync(active == null ? ChatClient.DefaultOrigin : active.Origin, notice, email);
             if (active != null)
             {
                 try { await active.LogoutAsync(); }
@@ -1279,6 +1455,7 @@ namespace WhaleChat
         {
             CloseWhaleNest();
             string origin = client == null ? ChatClient.DefaultOrigin : client.Origin;
+            string email = account == null ? "" : account.email;
             polling.Stop();
             ChatClient.ClearSession();
             if (client != null) client.Dispose();
@@ -1287,7 +1464,7 @@ namespace WhaleChat
             ClearVoiceComposer();
             ClearPending();
             Dispatcher.BeginInvoke(new Action(async () =>
-                await InitializeAuthAsync(origin, "登录已过期，请重新登录。")));
+                await InitializeAuthAsync(origin, "登录已过期，请重新登录。", email)));
         }
 
         private async Task PreviewAsync(Attachment attachment)
@@ -1361,6 +1538,8 @@ namespace WhaleChat
 
         private static string Reason(Exception error, string fallback)
         {
+            if (HttpsCompatibilityHandler.IsHandshakeFailure(error))
+                return "无法建立 HTTPS 连接。请检查服务器地址、证书或网络连接。";
             return error is ChatException || error is ArgumentException || error is IOException ? error.Message : fallback;
         }
 
@@ -1504,7 +1683,7 @@ namespace WhaleChat
             var stack = new StackPanel { Orientation = Orientation.Horizontal };
             var icon = new Image { Source = Asset("icon.png"), Width = size, Height = size, Margin = new Thickness(0, 0, 10, 0) };
             stack.Children.Add(icon);
-            var title = Label("鲸鲸聊天", size * 0.56, White, true);
+            var title = Label(Program.AppName, size * 0.56, White, true);
             title.VerticalAlignment = VerticalAlignment.Center;
             stack.Children.Add(title);
             return stack;

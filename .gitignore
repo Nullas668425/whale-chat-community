@@ -16,3 +16,9 @@
 *.keystore
 *.apk
 *.exe
+
+# Local operator notes, secrets and legacy workstation shortcuts
+/HANDOVER.md
+server.env
+/tools/start-local-server.ps1
+/启动鲸语湾服务.cmd

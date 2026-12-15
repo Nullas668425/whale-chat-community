@@ -9,6 +9,9 @@ services:
       WHALE_LOGIN_TOKEN: ${WHALE_LOGIN_TOKEN:?Set WHALE_LOGIN_TOKEN in .env}
       WHALE_MODEL_KEY: ${WHALE_MODEL_KEY:?Set WHALE_MODEL_KEY in .env}
       WHALE_MODEL_ENDPOINTS: ${WHALE_MODEL_ENDPOINTS:-https://api.openai.com/v1/chat/completions}
+      WHALE_ALLOW_CUSTOM_MODEL_ENDPOINTS: ${WHALE_ALLOW_CUSTOM_MODEL_ENDPOINTS:-false}
+      WHALE_CUSTOM_MODEL_DNS_URL: ${WHALE_CUSTOM_MODEL_DNS_URL:-}
+      WHALE_USD_TO_CNY: ${WHALE_USD_TO_CNY:-}
     volumes:
       - chat_data:/data
     healthcheck:

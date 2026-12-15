@@ -270,6 +270,7 @@ final class ChatApi {
     }
 
     static class Page {
+        final String replyStatus;
         final List<Message> messages;
         final long cursor;
         final boolean hasMore;
@@ -278,6 +279,7 @@ final class ChatApi {
         final List<ProfileSummary> profiles = new ArrayList<>();
 
         Page(JSONObject body, long priorCursor) throws JSONException {
+            replyStatus = body.optString("replyStatus", null);
             selfProfile = ProfileSummary.from(body.optJSONObject("selfProfile"));
             JSONArray profileRows = body.optJSONArray("profiles");
             if (profileRows != null) {
@@ -317,6 +319,8 @@ final class ChatApi {
         this.cookie = cookie;
         if (!this.fingerprint.isEmpty()) {
             customSockets = pinnedFactory(this.fingerprint);
+        } else if (origin.startsWith("https://")) {
+            customSockets = splitClientHelloFactory();
         } else {
             customSockets = null;
         }
@@ -624,7 +628,7 @@ final class ChatApi {
     }
 
     static boolean isAttachmentPath(String path) {
-        return path != null && path.matches("/api/attachments/(?:[A-Za-z0-9_-]{1,160}(?:\\.[A-Za-z0-9]{1,8})?|stickers/[1-9]\\d*)");
+        return path != null && path.matches("/api/attachments/(?:[A-Za-z0-9_-]{1,160}(?:\\.[A-Za-z0-9]{1,8})?|(?:stickers|whale-stickers)/[1-9]\\d*)");
     }
 
     private String auth(String method, String path, JSONObject data) throws IOException, JSONException {
@@ -675,7 +679,7 @@ final class ChatApi {
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
         connection.setConnectTimeout(7000);
-        connection.setReadTimeout(12000);
+        connection.setReadTimeout("/api/whales/model/test".equals(path) ? 90000 : 12000);
         connection.setRequestMethod(method);
         if (cookie != null) connection.setRequestProperty("Cookie", cookie);
         return connection;

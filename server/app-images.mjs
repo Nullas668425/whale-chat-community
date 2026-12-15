@@ -26,7 +26,7 @@ export function decodeAppImage(value) {
   return appImage(bytes);
 }
 
-export function appImage(bytes) {
+export function appImage(bytes, measure) {
   if (bytes.length < 18 || bytes.length > imageLimit) return null;
   let mime, size;
   if (bytes.length >= 45 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -42,6 +42,7 @@ export function appImage(bytes) {
     size = jpegSize(bytes);
   }
   if (!size || size.some(side => side < 1 || side > 8192) || size[0] * size[1] > 25_000_000) return null;
+  measure?.(size[0] * size[1]);
   return { kind: 'image', mime, data: bytes, digest: imageDigest(bytes) };
 }
 

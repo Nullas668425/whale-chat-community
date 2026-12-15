@@ -9,16 +9,18 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-[assembly: AssemblyTitle("鲸鲸聊天")]
-[assembly: AssemblyDescription("鲸鲸聊天自建版")]
-[assembly: AssemblyProduct("鲸鲸聊天")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyTitle(WhaleChat.Program.AppName)]
+[assembly: AssemblyDescription(WhaleChat.Program.AppName)]
+[assembly: AssemblyProduct(WhaleChat.Program.AppName)]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace WhaleChat
 {
     internal static class Program
     {
+        internal const string AppName = "鲸语湾";
+
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
@@ -26,6 +28,8 @@ namespace WhaleChat
         private static int Main(string[] args)
         {
             SetProcessDPIAware();
+            // The legacy .NET Framework executable defaults to TLS 1.0.
+            System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
             if (args.Length == 2 && args[0] == "--verify-compose")
             {
                 var frame = new DispatcherFrame();
