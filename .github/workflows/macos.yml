@@ -1,0 +1,51 @@
+name: Whale Chat macOS
+on:
+  workflow_dispatch:
+  push:
+    paths: ['macos/**', '.github/workflows/macos.yml', 'server/**', 'client-assets/nest/**', 'public/**', 'examples/**']
+  pull_request:
+    paths: ['macos/**', '.github/workflows/macos.yml', 'server/**', 'client-assets/nest/**', 'public/**', 'examples/**']
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+      - name: Verify architecture and run backend tests
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          sw_vers
+          swiftc --version
+          npm ci --ignore-scripts --prefix server
+          (cd server && node --test)
+      - name: Build and sign local bundles
+        run: bash macos/build.sh
+      - name: Run extracted app against a temporary community
+        run: bash macos/verify.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhaleChat-${{ matrix.arch }}
+          path: |
+            macos/build/*.dmg
+            macos/build/*.sha256
+            macos/build/*.png
+            macos/build/report*.txt
+          if-no-files-found: error

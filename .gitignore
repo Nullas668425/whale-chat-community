@@ -22,3 +22,13 @@
 server.env
 /tools/start-local-server.ps1
 /启动鲸语湾服务.cmd
+
+# macOS builds and local signing material
+.DS_Store
+*.dmg
+*.app/
+*.p8
+*.xcarchive/
+xcuserdata/
+.build/
+DerivedData/

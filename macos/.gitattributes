@@ -1,0 +1,6 @@
+*.sh text eol=lf
+*.swift text eol=lf
+*.mjs text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.css text eol=lf
