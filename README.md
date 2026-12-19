@@ -4,7 +4,7 @@
 
 **没有云服务器也能用。** 用家里的电脑运行服务，电脑和手机就可以共用一份数据。电脑休眠、关机或服务停止时，手机暂时无法连接。想让手机随时可用，需要一台持续在线的设备或朋友提供的可信实例。AI 回复需要另外配置模型服务和 API 密钥。
 
-[Windows 安装包](https://github.com/Nullas668425/whale-chat-community/releases/download/v1.1.0/WhaleChatCommunity-Setup.exe) · [Android APK](https://github.com/Nullas668425/whale-chat-community/releases/download/v1.1.0/WhaleChatCommunity-Android-1.1.0.apk) · [电脑本地服务包](https://github.com/Nullas668425/whale-chat-community/releases/download/v1.1.0/WhaleChatCommunity-Local-1.1.0.zip) · [所有版本和校验值](https://github.com/Nullas668425/whale-chat-community/releases)
+[Windows 安装包](https://github.com/Nullas668425/whale-chat-community/releases/download/v1.1.0/WhaleChatCommunity-Setup.exe) · [Android APK](https://github.com/Nullas668425/whale-chat-community/releases/download/v1.1.0/WhaleChatCommunity-Android-1.1.0.apk) · [电脑本地服务包](https://github.com/Nullas668425/whale-chat-community/releases/download/v1.1.0/WhaleChatCommunity-Local-1.1.0.zip) · [macOS 说明](macos/README.md) · [所有版本和校验值](https://github.com/Nullas668425/whale-chat-community/releases)
 
 ![小窝界面，顶部可以直接切换大肥鱼、小狐狸和小紫鲸](docs/nest-preview.png)
 
