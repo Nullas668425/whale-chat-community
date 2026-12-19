@@ -68,41 +68,57 @@ internal static class Setup
         {
             Text = "安装" + Name, Width = 650, Height = 345, StartPosition = FormStartPosition.CenterScreen,
             FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            BackColor = Color.FromArgb(239, 246, 253), Font = new Font("Microsoft YaHei UI", 10f)
+            BackColor = Color.FromArgb(14, 26, 46), ForeColor = Color.FromArgb(238, 247, 255),
+            Font = new Font("Microsoft YaHei UI", 10f)
         };
         Icon fromFile = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
         if (fromFile != null) form.Icon = fromFile;
         form.Controls.Add(new Label
         {
-            Text = "安装" + Name, Font = new Font(form.Font.FontFamily, 22f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 56, 88),
+            Text = "安装" + Name, Font = new Font(form.Font.FontFamily, 22f, FontStyle.Bold), ForeColor = Color.FromArgb(238, 247, 255),
             Bounds = new Rectangle(24, 19, 575, 45)
         });
         form.Controls.Add(new Label
         {
             Text = "选择安装位置。安装后可从开始菜单打开。",
-            ForeColor = Color.FromArgb(57, 85, 120), Bounds = new Rectangle(25, 76, 575, 26)
+            ForeColor = Color.FromArgb(156, 189, 218), Bounds = new Rectangle(25, 76, 575, 26)
         });
         form.Controls.Add(new Label
         {
-            Text = "安装位置", ForeColor = Color.FromArgb(57, 85, 120), Bounds = new Rectangle(26, 107, 120, 24)
+            Text = "安装位置", ForeColor = Color.FromArgb(182, 214, 238), Bounds = new Rectangle(26, 107, 120, 24)
         });
         var path = new TextBox
         {
             ReadOnly = false, Text = CurrentInstallRoot(), Bounds = new Rectangle(26, 132, 492, 27), TabStop = true,
-            AccessibleName = "安装位置"
+            BackColor = Color.FromArgb(10, 20, 36), ForeColor = Color.FromArgb(238, 247, 255),
+            BorderStyle = BorderStyle.FixedSingle, AccessibleName = "安装位置"
         };
         form.Controls.Add(path);
-        var browse = new Button { Text = "浏览…", Bounds = new Rectangle(528, 130, 96, 31), TabStop = true };
+        var browse = new Button
+        {
+            Text = "浏览…", Bounds = new Rectangle(528, 130, 96, 31), TabStop = true, FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(28, 52, 82), ForeColor = Color.FromArgb(232, 245, 255)
+        };
+        browse.FlatAppearance.BorderColor = Color.FromArgb(62, 106, 146);
         form.Controls.Add(browse);
-        var launch = new CheckBox { Text = "安装后打开" + Name, Checked = true, Bounds = new Rectangle(25, 178, 300, 30) };
+        var launch = new CheckBox
+        {
+            Text = "安装后打开" + Name, Checked = true, Bounds = new Rectangle(25, 178, 300, 30),
+            ForeColor = Color.FromArgb(210, 232, 248)
+        };
         form.Controls.Add(launch);
         var install = new Button
         {
             Text = "安装", Bounds = new Rectangle(494, 242, 130, 37), FlatStyle = FlatStyle.Flat,
-            ForeColor = Color.White, BackColor = Color.FromArgb(31, 84, 158)
+            ForeColor = Color.White, BackColor = Color.FromArgb(28, 132, 186)
         };
         install.FlatAppearance.BorderSize = 0;
-        var cancel = new Button { Text = "取消", Bounds = new Rectangle(398, 242, 84, 37), DialogResult = DialogResult.Cancel };
+        var cancel = new Button
+        {
+            Text = "取消", Bounds = new Rectangle(398, 242, 84, 37), DialogResult = DialogResult.Cancel,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(24, 45, 72), ForeColor = Color.FromArgb(210, 232, 248)
+        };
+        cancel.FlatAppearance.BorderColor = Color.FromArgb(56, 94, 130);
         form.Controls.Add(install);
         form.Controls.Add(cancel);
         form.AcceptButton = install;

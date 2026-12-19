@@ -4,8 +4,8 @@ body.studio {
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  background: linear-gradient(#162642, #223d5e);
-  color: #f1fbff;
+  background: linear-gradient(145deg, #080f22, #111e3d 55%, #0c1732);
+  color: #f2f8ff;
   letter-spacing: 0.02em;
 }
 .studio * {
@@ -13,27 +13,33 @@ body.studio {
 }
 .studio button {
   touch-action: manipulation;
-  border: 1px solid #62809a;
+  border: 1px solid rgba(122, 184, 223, 0.34);
   border-radius: 12px;
   min-height: 37px;
-  background: #304e6c;
-  color: #f2fbff;
+  background: rgba(29, 54, 84, 0.78);
+  color: #eef7ff;
   font-size: 14px;
   font-weight: 600;
   padding: 6px 13px;
   white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
 }
 .studio button:hover {
-  background: #3c607e;
+  background: rgba(41, 75, 114, 0.88);
+  border-color: rgba(144, 206, 242, 0.56);
+}
+.studio button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .studio button.accent,
 .studio button.chosen {
-  background: #9be6db;
-  color: #113c48;
-  border-color: #c6fff1;
+  background: linear-gradient(135deg, #64dfd1, #98eee0);
+  color: #0b2c38;
+  border-color: rgba(198, 255, 244, 0.9);
+  box-shadow: 0 2px 12px rgba(100, 223, 209, 0.28);
 }
 .studio button:disabled {
-  opacity: 0.48;
+  opacity: 0.45;
 }
 .studio .bar,
 .studio .strip {
@@ -47,7 +53,10 @@ body.studio {
 }
 .studio .bar {
   justify-content: space-between;
-  background: #203453;
+  background: rgba(13, 24, 52, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(148, 206, 255, 0.18);
 }
 .studio .strip {
   justify-content: safe center;
@@ -70,7 +79,10 @@ body.studio {
   display: grid;
   place-items: center;
   container-type: size;
-  background: radial-gradient(#598292, #15263e);
+  background:
+    radial-gradient(circle at 18% 15%, rgba(37, 198, 232, 0.26) 0%, transparent 52%),
+    radial-gradient(circle at 86% 84%, rgba(120, 100, 242, 0.26) 0%, transparent 54%),
+    radial-gradient(circle at 50% 44%, #1f3d62 0%, #0d1a36 68%, #080f22 100%);
   overflow: hidden;
 }
 #floor {
@@ -80,7 +92,8 @@ body.studio {
   isolation: isolate;
   touch-action: none;
   background-size: 100% 100%;
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: 0 12px 36px rgba(3, 10, 22, 0.55), 0 0 0 1px rgba(128, 196, 236, 0.22);
   overflow: hidden;
   container-type: inline-size;
 }
@@ -267,15 +280,18 @@ body.studio {
 #toast {
   position: absolute;
   max-width: 90%;
-  top: 7px;
+  top: 9px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 1002;
   border-radius: 18px;
-  background: #fffae9;
-  color: #523833;
-  padding: 8px 14px;
-  box-shadow: 0 3px 12px #1c18384d;
+  background: rgba(16, 35, 58, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(114, 222, 212, 0.45);
+  color: #eef7ff;
+  padding: 8px 16px;
+  box-shadow: 0 8px 24px rgba(3, 10, 24, 0.48);
   font-size: 14px;
   text-align: center;
   pointer-events: none;
@@ -284,10 +300,11 @@ body.studio {
   position: absolute;
   z-index: 1001;
   max-width: 60%;
-  background: white;
-  color: #20405d;
-  box-shadow: 0 4px 15px #26415944;
-  padding: 6px 12px;
+  background: rgba(246, 252, 255, 0.95);
+  color: #16334d;
+  border: 1px solid rgba(154, 226, 248, 0.7);
+  box-shadow: 0 6px 20px rgba(6, 18, 36, 0.36);
+  padding: 7px 13px;
   font-size: clamp(12px, 2cqw, 16px);
   border-radius: 16px 16px 16px 4px;
   transform: translate(-50%, -100%);
@@ -329,12 +346,14 @@ body.studio {
   pointer-events: none;
 }
 .studio .tray {
-  background: #172941;
-  border-top: 1px solid #587491;
+  background: rgba(12, 22, 46, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(148, 206, 255, 0.2);
   flex: none;
 }
 .studio .strip + .strip {
-  border-top: 1px solid #344b68;
+  border-top: 1px solid rgba(122, 184, 223, 0.16);
 }
 .studio .chip {
   width: 29px;
@@ -351,16 +370,19 @@ body.studio {
   position: absolute;
   z-index: 2000;
   inset: 0;
-  background: #10213b87;
+  background: rgba(5, 13, 26, 0.68);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: grid;
   place-items: center;
 }
 .studio #modal > div {
-  background: #233b59;
-  padding: 18px;
+  background: linear-gradient(180deg, rgba(25, 49, 79, 0.94), rgba(16, 33, 56, 0.96));
+  padding: 20px;
   max-width: 92%;
-  border: 1px solid #7190ac;
-  border-radius: 20px;
+  border: 1px solid rgba(134, 198, 238, 0.42);
+  border-radius: 22px;
+  box-shadow: 0 18px 44px rgba(2, 8, 20, 0.6);
   text-align: center;
 }
 .studio #modal > div {

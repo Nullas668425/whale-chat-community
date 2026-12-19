@@ -20,14 +20,16 @@ namespace WhaleChat
 
         private static Button ComposerTool(string glyph, string name)
         {
-            var tool = MakeButton(glyph, false);
+            var tool = MakeButton(glyph, false, 18);
             tool.FontFamily = new FontFamily("Segoe MDL2 Assets");
-            tool.FontSize = 16;
+            tool.FontSize = 15.5;
             tool.Padding = new Thickness(0);
-            tool.Width = 37;
-            tool.MinHeight = 35;
+            tool.Width = 36;
+            tool.MinHeight = 36;
             tool.Margin = new Thickness(0, 0, 6, 0);
             tool.Background = Brushes.Transparent;
+            tool.BorderBrush = Brushes.Transparent;
+            tool.Foreground = Paint("#9BCBF0");
             tool.ToolTip = name;
             AutomationProperties.SetName(tool, name);
             return tool;
@@ -65,7 +67,7 @@ namespace WhaleChat
             Grid.SetRow(actions, 1);
             details.Children.Add(actions);
 
-            return Card(details, Sea, Line, 10, new Thickness(11, 9, 11, 9));
+            return Card(details, SurfaceElevated, LineStrong, 12, new Thickness(12, 10, 12, 10));
         }
 
         private void StartVoiceRecording()

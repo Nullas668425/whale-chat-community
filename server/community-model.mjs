@@ -368,7 +368,7 @@ export function createModelWorker(store, { endpoints, allowCustomEndpoints, cust
     if (result.poked && command.speak === true && !current?.pending && (!current || now >= current.started + 8000)) {
       const connection = community.model(actor, true);
       if (!connection || (!allowCustomEndpoints && !endpoints.has(connection.endpoint))) {
-        return { ...result, feedback: '在养鱼设置中连接模型后，摸头时就能听到她说话了' };
+        return { ...result, feedback: '在「鲸鱼与模型」中连接模型后，摸头时就能听到它说话了' };
       }
       const whale = community.ownWhale(actor);
       const { ownerTitle } = behavior.options(actor, true);
@@ -404,7 +404,7 @@ export function createModelWorker(store, { endpoints, allowCustomEndpoints, cust
     else if (current?.expires > now) {
       if (current.text) result.speech = current.text;
       else if (!current.reported) {
-        result.feedback = '这次没有收到模型回复，请检查养鱼设置';
+        result.feedback = '这次没有收到模型回复，请检查「鲸鱼与模型」设置';
         current.reported = true;
       }
     }

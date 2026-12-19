@@ -73,10 +73,9 @@ namespace WhaleChat
         {
             var dialog = CommunityDialog(title, out panel);
             dialog.Owner = owner;
-            dialog.Width = 650;
-            dialog.Height = 700;
+            dialog.Width = 660;
+            dialog.Height = 710;
             dialog.MinWidth = 440;
-            dialog.Background = Back;
             dialog.FontFamily = FontFamily;
             dialog.ShowInTaskbar = false;
             panel.Children.Add(Label(title, 23, Ink, true));
@@ -86,10 +85,10 @@ namespace WhaleChat
         private static StackPanel ManagementCard(StackPanel panel, string title)
         {
             var body = new StackPanel();
-            var card = Card(body, White, Line, 14, new Thickness(16));
-            card.Margin = new Thickness(0, 10, 0, 0);
+            var card = Card(body, Surface, Line, 16, new Thickness(18));
+            card.Margin = new Thickness(0, 11, 0, 0);
             panel.Children.Add(card);
-            if (!String.IsNullOrEmpty(title)) body.Children.Add(Label(title, 17, Navy, true));
+            if (!String.IsNullOrEmpty(title)) body.Children.Add(Label(title, 16, Navy, true));
             return body;
         }
 
@@ -142,16 +141,16 @@ namespace WhaleChat
 
             bool supportsStyle = options.ContainsKey("replyStyle");
             var styleKeys = new[] { "natural", "lively", "persona" };
-            var style = new ComboBox { MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate };
-            var amount = new ComboBox { MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate };
+            var style = new ComboBox { MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate, ItemContainerStyle = DarkComboItemStyle };
+            var amount = new ComboBox { MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate, ItemContainerStyle = DarkComboItemStyle };
             if (supportsStyle)
             {
                 var chat = ManagementCard(panel, "聊天风格");
-                foreach (var value in new[] { "自然发挥", "偏活泼话痨", "由角色性格决定" }) style.Items.Add(value);
+                foreach (var value in new[] { "自然交流", "活泼爱聊", "贴合角色设定" }) style.Items.Add(value);
                 style.SelectedIndex = Math.Max(0, Array.IndexOf(styleKeys, read("replyStyle")));
                 foreach (var value in new[] { "简短", "适中", "健谈" }) amount.Items.Add(value);
                 amount.SelectedIndex = Convert.ToInt32(options["talkLevel"]);
-                PairFields(chat, SettingsField("回复风格", style), SettingsField("话痨程度", amount));
+                PairFields(chat, SettingsField("回复风格", style), SettingsField("回复篇幅", amount));
                 PairFields(chat, number("minBubbles", "每轮最少气泡（1～5）"), number("maxBubbles", "每轮最多气泡（1～5）"));
                 chat.Children.Add(number("typingSpeed", "打字速度（每秒 1～20 字）"));
                 if (privateChat)
@@ -178,19 +177,19 @@ namespace WhaleChat
             keywords.Height = 66;
             wake.Children.Add(SettingsField("唤醒关键词（用逗号或换行分隔）", keywords));
 
-            var talking = ManagementCard(panel, "主动冒泡与接话");
-            toggle(talking, "proactive", "会话安静时主动冒泡");
-            PairFields(talking, number("quietSeconds", "安静阈值（秒）"), number("proactiveProbability", "冒泡触发概率（%）"));
+            var talking = ManagementCard(panel, "主动发言与接话");
+            toggle(talking, "proactive", "冷场时主动发消息");
+            PairFields(talking, number("quietSeconds", "静默等待时长（秒）"), number("proactiveProbability", "主动发言概率（%）"));
             talking.Children.Add(number("replyProbability", "普通消息接话概率（%）"));
             if (privateChat)
-                talking.Children.Add(Label(supportsStyle ? "100% 会接住每轮私聊。超限后排队，多条气泡只算一轮。上限为 0 时暂停回复。" : "旧服务端仍按潜水和唤醒规则处理消息。", 12, Muted));
+                talking.Children.Add(Label(supportsStyle ? "100% 会回复每轮私聊；超过每分钟上限时自动排队，上限填 0 可暂停回复。" : "旧服务端仍按潜水和唤醒规则处理消息。", 12, Muted));
 
-            var identity = ManagementCard(panel, "主人识别与称呼");
-            var email = Input("主人账号邮箱", read("ownerEmail"));
-            var titleInput = Input("对主人的称呼", read("ownerTitle"));
-            identity.Children.Add(SettingsField("主人账号邮箱", email));
-            identity.Children.Add(SettingsField("对主人的称呼", titleInput));
-            identity.Children.Add(Label("根据发言账号的邮箱识别主人。", 12, Muted, false, new Thickness(0, 7, 0, 0)));
+            var identity = ManagementCard(panel, "称呼与身份识别");
+            var email = Input("你的登录邮箱", read("ownerEmail"));
+            var titleInput = Input("希望它怎么称呼你", read("ownerTitle"));
+            identity.Children.Add(SettingsField("你的登录邮箱", email));
+            identity.Children.Add(SettingsField("希望它怎么称呼你", titleInput));
+            identity.Children.Add(Label("用于识别你的发言身份，通常填写你自己的登录邮箱。", 12, Muted, false, new Thickness(0, 7, 0, 0)));
 
             var stickerOptions = ManagementCard(panel, "表情包");
             toggle(stickerOptions, "autoSaveStickers", "自动收藏和标注表情包");
@@ -240,7 +239,7 @@ namespace WhaleChat
             var list = new StackPanel();
             panel.Children.Add(list);
             if (first.stickers == null || first.stickers.Length == 0)
-                panel.Children.Add(Label("鲸鲸还没有收藏表情包。", 14, Muted, false, new Thickness(0, 10, 0, 0)));
+                panel.Children.Add(Label("还没有收藏的表情包。", 14, Muted, false, new Thickness(0, 10, 0, 0)));
             var pagingStatus = Label("", 12, Muted);
             long? next = first.next;
             Action<WhaleStickerPage> append = page =>
@@ -248,7 +247,7 @@ namespace WhaleChat
                 foreach (var sticker in page.stickers ?? new WhaleStickerEntry[0])
                 {
                     var entry = new StackPanel();
-                    var card = Card(entry, White, Line, 14, new Thickness(14));
+                    var card = Card(entry, Surface, Line, 16, new Thickness(16));
                     card.Margin = new Thickness(0, 10, 0, 0);
                     list.Children.Add(card);
                     entry.Children.Add(Label(sticker.scope, 14, Navy, true));
@@ -310,7 +309,7 @@ namespace WhaleChat
                 var report = await active.JsonAsync<WhaleSpending>(HttpMethod.Get, WhaleApi + "/spending");
                 if (active != client) return;
                 StackPanel panel;
-                var dialog = ManagementWindow("鲸鲸花费", this, out panel);
+                var dialog = ManagementWindow("用量与花费", this, out panel);
                 panel.Children.Add(Label("按模型返回的用量估算，包含聊天、主动回复和连接测试。今日按北京时间划分。", 12, Muted,
                     false, new Thickness(0, 6, 0, 4)));
                 if (report.usdToCny.HasValue)
@@ -336,16 +335,17 @@ namespace WhaleChat
                 if (!String.IsNullOrEmpty(report.currentModel))
                 {
                     var pricing = new StackPanel();
-                    var expand = new Expander { Header = "当前模型单价（每百万 Token）", Content = pricing, Margin = new Thickness(0, 12, 0, 0) };
+                    var expand = new Expander { Header = "当前模型单价（每百万 Token）", Foreground = Navy, Content = pricing, Margin = new Thickness(0, 14, 0, 0) };
                     panel.Children.Add(expand);
                     pricing.Children.Add(Label(report.currentModel + " · " + (report.rates == null ? "未配置单价" :
-                        report.rates.source == "standard" ? "使用官方高峰单价估算" : "使用自定义单价估算"), 12, Muted));
+                        report.rates.source == "standard" ? "使用官方高峰单价估算" : "使用自定义单价估算"), 12, Muted, false, new Thickness(0, 6, 0, 0)));
                     var currency = new ComboBox
                     {
                         ItemsSource = new[] { new KeyValuePair<string, string>("CNY", "人民币（CNY）"),
                             new KeyValuePair<string, string>("USD", "美元（USD）") },
                         DisplayMemberPath = "Value", SelectedValuePath = "Key",
-                        SelectedValue = report.rates == null ? "CNY" : report.rates.currency, MinHeight = 35
+                        SelectedValue = report.rates == null ? "CNY" : report.rates.currency, MinHeight = 40,
+                        Foreground = Ink, Template = ModelServicePickerTemplate, ItemContainerStyle = DarkComboItemStyle
                     };
                     var input = Input("输入单价", report.rates == null ? "" : report.rates.input.ToString(CultureInfo.InvariantCulture));
                     var cached = Input("缓存命中单价", report.rates == null ? "" : report.rates.cached.ToString(CultureInfo.InvariantCulture));
@@ -370,7 +370,7 @@ namespace WhaleChat
                 }
                 dialog.Show();
             }
-            catch (Exception error) { ShowCommunityFeatureError(active, error, "鲸鲸花费"); }
+            catch (Exception error) { ShowCommunityFeatureError(active, error, "用量与花费"); }
         }
 
         private static decimal ReadWhalePrice(string text)
@@ -388,7 +388,7 @@ namespace WhaleChat
             string amount = costs.Length == 0 ? (usage.calls == 0 ? "尚无调用记录" : "尚无可估算金额") :
                 String.Join("  /  ", costs.Select(cost => (cost.currency == "CNY" ? "¥" : cost.currency + " ")
                     + cost.amount.ToString("0.000000", CultureInfo.InvariantCulture)));
-            card.Children.Add(Label(amount, 19, Blue, true, new Thickness(0, 5, 0, 0)));
+            card.Children.Add(Label(amount, 20, Cyan, true, new Thickness(0, 6, 0, 2)));
             card.Children.Add(Label(String.Format("{0:N0} 次调用  ·  输入 {1:N0}（缓存 {2:N0}）  ·  输出 {3:N0}",
                 usage.calls, usage.input, usage.cached, usage.output), 12, Ink));
             if (usage.unpriced > 0 || usage.missingUsage > 0)

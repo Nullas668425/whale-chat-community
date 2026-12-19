@@ -1,12 +1,73 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>鲸语湾</title>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>鲸语湾 · 自建服务器</title>
+  <link rel="icon" type="image/png" href="/icon-192.png">
+  <link rel="stylesheet" href="/landing.css">
+  <script src="/landing.js" defer></script>
+</head>
 <body>
-<main>
-  <h1>鲸语湾</h1>
-  <p>在 Windows 或 Android 客户端填写当前服务器地址，即可在这台自建服注册或登录。</p>
-</main>
+  <div class="aurora" aria-hidden="true">
+    <span class="orb orb-cyan"></span>
+    <span class="orb orb-violet"></span>
+    <span class="orb orb-mint"></span>
+  </div>
+
+  <main class="stage">
+    <section class="card" aria-label="鲸语湾服务器入口">
+      <div class="showcase">
+        <div class="brand">
+          <img class="brand-icon" src="/icon-192.png" alt="鲸语湾图标" width="48" height="48">
+          <div>
+            <h1>鲸语湾</h1>
+            <p class="tagline">在星海深湾，继续我们的聊天。</p>
+          </div>
+        </div>
+
+        <figure class="art-frame">
+          <img src="/whale.jpg" alt="鲸语湾小鲸鱼插画">
+        </figure>
+
+        <div class="status-pill" id="statusPill" data-state="loading">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="statusText">正在检测服务器状态…</span>
+        </div>
+      </div>
+
+      <div class="info">
+        <span class="badge">自建社区版</span>
+        <h2>连接你的专属深海港湾</h2>
+        <p class="desc">
+          在 Windows 或 Android 鲸语湾客户端中填写下方服务器地址，即可注册或登录账号，打造专属 AI 角色、装扮互动小窝，并与朋友在同一群聊里自在交流。
+        </p>
+
+        <div class="origin-box">
+          <label class="origin-label" for="originInput">当前服务器地址</label>
+          <div class="origin-row">
+            <input id="originInput" type="text" readonly value="加载中…" aria-label="当前服务器地址">
+            <button id="copyOrigin" type="button">复制地址</button>
+          </div>
+          <p class="copy-hint" id="copyHint" aria-live="polite"></p>
+        </div>
+
+        <ul class="highlights">
+          <li>
+            <strong>私聊与群聊</strong>
+            <span>自然接话与多气泡回复，账号与模型彼此隔离</span>
+          </li>
+          <li>
+            <strong>我的小窝</strong>
+            <span>自由装扮房间、互动生活，支持素材工坊换装</span>
+          </li>
+          <li>
+            <strong>自主掌控</strong>
+            <span>消息、角色与模型密钥均保存在你自己的服务器</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </main>
 </body>
 </html>

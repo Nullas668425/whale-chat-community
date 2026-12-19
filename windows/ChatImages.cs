@@ -381,7 +381,7 @@ namespace WhaleChat
                 {
                     var image = new Image { Stretch = Stretch.Uniform, MaxWidth = 330, MaxHeight = 430, HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 42 };
                     AutomationProperties.SetName(image, "聊天图片");
-                    var holder = new Grid { Margin = new Thickness(0, bubble.Children.Count > 0 ? 6 : 0, 0, 0), Background = mine ? Blue : White };
+                    var holder = new Grid { Margin = new Thickness(0, bubble.Children.Count > 0 ? 6 : 0, 0, 0), Background = Brushes.Transparent };
                     var hint = Label("正在加载图片…", 12, mine ? White : Muted);
                     holder.Children.Add(hint);
                     holder.Children.Add(image);
@@ -487,8 +487,9 @@ namespace WhaleChat
             {
                 Owner = this, Title = "聊天图片", Width = Math.Min(920, SystemParameters.WorkArea.Width - 30),
                 Height = Math.Min(760, SystemParameters.WorkArea.Height - 30),
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Back, Content = picture
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = picture
             };
+            ApplyWindowTheme(viewer);
             AttachImageMenu(picture, attachment, active);
             using (var animation = attachment.mime == "image/gif" ? TryAnimateGif(picture, bytes, 900) : null)
                 viewer.ShowDialog();
@@ -659,8 +660,17 @@ namespace WhaleChat
             {
                 Content = stickerTiles, MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
             });
-            var shelf = Card(body, White, Brushes.Transparent, 0, new Thickness(0));
-            shelf.Visibility = Visibility.Collapsed;
+            var shelf = new Border
+            {
+                Background = MakeGradient("#CC12203E", "#CC0D1830", 90),
+                BorderBrush = Paint("#449AD8FF"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(18),
+                Margin = new Thickness(26, 0, 26, 16),
+                Effect = GlassShadow(),
+                Child = body,
+                Visibility = Visibility.Collapsed
+            };
             return shelf;
         }
 

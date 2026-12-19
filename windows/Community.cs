@@ -101,20 +101,28 @@ namespace WhaleChat
 
         private Window CommunityDialog(string title, out StackPanel panel)
         {
-            panel = new StackPanel { Margin = new Thickness(18) };
+            panel = new StackPanel { Margin = new Thickness(20) };
             var dialog = new Window
             {
-                Title = title, Owner = this, Width = 505, Height = 530,
+                Title = title, Owner = this, Width = 520, Height = 550,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                FontFamily = FontFamily, UseLayoutRounding = true,
                 Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
             };
+            ApplyWindowTheme(dialog);
             return dialog;
         }
 
-        private void CommunityAction(StackPanel panel, string label, Func<Task> run)
+        private void CommunityAction(Panel panel, string label, Func<Task> run, bool primary = false, bool danger = false)
         {
-            var button = MakeButton(label, false);
-            button.Margin = new Thickness(0, 7, 0, 0);
+            var button = MakeButton(label, primary);
+            if (danger)
+            {
+                button.Background = Paint("#28FF7B8C");
+                button.BorderBrush = Paint("#55FF7B8C");
+                button.Foreground = Paint("#FFC2CC");
+            }
+            button.Margin = panel is WrapPanel ? new Thickness(0, 8, 8, 0) : new Thickness(0, 8, 0, 0);
             button.Click += async (s, e) =>
             {
                 button.IsEnabled = false;
@@ -138,12 +146,13 @@ namespace WhaleChat
         private static FrameworkElement SettingsField(string label, Control input)
         {
             var field = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            field.Children.Add(Label(label, 13, Navy, true, new Thickness(0, 0, 0, 6)));
+            field.Children.Add(Label(label, 12, Navy, true, new Thickness(2, 0, 0, 6)));
             AutomationProperties.SetName(input, label);
             input.FontSize = 14;
-            var frame = Card(input, Back, Line, 10, new Thickness(1));
+            var frame = Card(input, InputFill, Line, 11, new Thickness(1));
             input.BorderThickness = new Thickness(0);
-            input.IsKeyboardFocusWithinChanged += (s, e) => frame.BorderBrush = input.IsKeyboardFocusWithin ? Blue : Line;
+            input.Background = Brushes.Transparent;
+            input.IsKeyboardFocusWithinChanged += (s, e) => frame.BorderBrush = input.IsKeyboardFocusWithin ? Cyan : Line;
             field.Children.Add(frame);
             return field;
         }
@@ -187,17 +196,18 @@ namespace WhaleChat
             <ToggleButton.Template>
                 <ControlTemplate TargetType='ToggleButton'>
                     <Grid Background='Transparent'>
-                        <Path Data='M 0 0 L 5 5 L 10 0' Stroke='#456581' StrokeThickness='1.5'
+                        <Path Data='M 0 0 L 5 5 L 10 0' Stroke='#88C4E8' StrokeThickness='1.6'
                               HorizontalAlignment='Right' VerticalAlignment='Center' Margin='0,0,14,0'/>
                     </Grid>
                 </ControlTemplate>
             </ToggleButton.Template>
         </ToggleButton>
-        <TextBlock Text='{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'
+        <TextBlock Text='{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}' Foreground='#EEF7FF'
+                   VerticalAlignment='Center' TextTrimming='CharacterEllipsis'
                    IsHitTestVisible='False' Margin='12,0,34,0'/>
         <Popup Name='PART_Popup' Placement='Bottom' Focusable='False' AllowsTransparency='True'
                IsOpen='{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}'>
-            <Border Background='White' BorderBrush='#D8E7F3' BorderThickness='1' CornerRadius='8' Padding='5'
+            <Border Background='#F2122640' BorderBrush='#6680BEE6' BorderThickness='1' CornerRadius='12' Padding='5'
                     MinWidth='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}'>
                 <ScrollViewer MaxHeight='{TemplateBinding MaxDropDownHeight}' CanContentScroll='True'>
                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/>
@@ -206,6 +216,32 @@ namespace WhaleChat
         </Popup>
     </Grid>
 </ControlTemplate>");
+
+        private static readonly Style DarkComboItemStyle = (Style)XamlReader.Parse(@"
+<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+       TargetType='ComboBoxItem'>
+    <Setter Property='Foreground' Value='#EEF7FF'/>
+    <Setter Property='Padding' Value='10,8,10,8'/>
+    <Setter Property='Template'>
+        <Setter.Value>
+            <ControlTemplate TargetType='ComboBoxItem'>
+                <Border x:Name='ItemBg' Background='Transparent' CornerRadius='8' Padding='{TemplateBinding Padding}'>
+                    <ContentPresenter VerticalAlignment='Center'/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property='IsHighlighted' Value='True'>
+                        <Setter TargetName='ItemBg' Property='Background' Value='#3840B8DF'/>
+                    </Trigger>
+                    <Trigger Property='IsSelected' Value='True'>
+                        <Setter TargetName='ItemBg' Property='Background' Value='#482290C2'/>
+                        <Setter Property='Foreground' Value='White'/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>");
 
         private async Task ShowWhaleSettingsAsync()
         {
@@ -217,27 +253,28 @@ namespace WhaleChat
                 if (connection != client) return;
                 BuildWhaleSettingsWindow(connection, settings).Show();
             }
-            catch (Exception error) { ShowCommunityFeatureError(connection, error, "养鱼设置"); }
+            catch (Exception error) { ShowCommunityFeatureError(connection, error, "鲸鱼与模型"); }
         }
 
         private Window BuildWhaleSettingsWindow(ChatClient connection, WhaleSettings settings)
         {
             var dialog = new Window
             {
-                Title = "养鱼设置", Owner = this, Width = 950, Height = 680, MinWidth = 740, MinHeight = 465,
-                Background = Back, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Title = "鲸鱼与模型", Owner = this, Width = 960, Height = 690, MinWidth = 740, MinHeight = 465,
+                ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 FontFamily = FontFamily, UseLayoutRounding = true
             };
+            ApplyWindowTheme(dialog);
             var page = new DockPanel { Margin = new Thickness(20) };
             dialog.Content = page;
             var header = new StackPanel { Orientation = Orientation.Horizontal };
-            header.Children.Add(new Image { Source = Asset("icon.png"), Width = 44, Height = 44, Margin = new Thickness(0, 0, 13, 0) });
-            var title = Label("养鱼设置", 26, White, true);
+            header.Children.Add(new Image { Source = Asset("icon.png"), Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0) });
+            var title = Label("鲸鱼与模型", 24, White, true);
             title.VerticalAlignment = VerticalAlignment.Center;
             header.Children.Add(title);
-            var banner = Card(header, new LinearGradientBrush(Color.FromRgb(17, 53, 83), Color.FromRgb(20, 110, 134), 12),
-                Brushes.Transparent, 16, new Thickness(20, 13, 20, 13));
+            var banner = Card(header, HeroGradient, LineStrong, 18, new Thickness(20, 13, 20, 13));
             banner.Margin = new Thickness(0, 0, 0, 14);
+            banner.Effect = GlassShadow();
             DockPanel.SetDock(banner, Dock.Top);
             page.Children.Add(banner);
 
@@ -247,30 +284,30 @@ namespace WhaleChat
             form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Star) });
             var profile = new StackPanel();
             var modelPanel = new StackPanel();
-            var profileCard = Card(profile, White, Line, 16, new Thickness(19));
-            var modelCard = Card(modelPanel, White, Line, 16, new Thickness(19));
+            var profileCard = Card(profile, Surface, Line, 18, new Thickness(20));
+            var modelCard = Card(modelPanel, Surface, Line, 18, new Thickness(20));
             Grid.SetColumn(modelCard, 2);
             form.Children.Add(profileCard);
             form.Children.Add(modelCard);
             page.Children.Add(new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
-            profile.Children.Add(Label("鲸鱼资料", 20, Ink, true));
+            profile.Children.Add(Label("角色资料", 20, Ink, true));
             var profileFeedback = Label("", 12, Muted, false, new Thickness(0, 9, 0, 0));
-            var name = Input("小鲸鱼的名字", settings.whale == null ? "" : settings.whale.name);
-            var persona = Input("它的性格和说话方式", settings.whale == null ? "" : settings.whale.persona);
+            var name = Input("角色名称", settings.whale == null ? "" : settings.whale.name);
+            var persona = Input("角色的性格与说话风格", settings.whale == null ? "" : settings.whale.persona);
             persona.AcceptsReturn = true;
             persona.TextWrapping = TextWrapping.Wrap;
             persona.VerticalContentAlignment = VerticalAlignment.Top;
             persona.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             persona.Height = 108;
-            profile.Children.Add(SettingsField("鲸鱼名", name));
+            profile.Children.Add(SettingsField("角色名称", name));
             profile.Children.Add(SettingsField("角色设定", persona));
             var avatarRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 12, 0, 0) };
             var avatarPreview = new Image { Width = 44, Height = 44, Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed,
                 Margin = new Thickness(0, 0, 9, 0) };
             avatarRow.Children.Add(avatarPreview);
             string avatar = null;
-            var chooseAvatar = SettingsAction(profile, profileFeedback, "选择鲸鱼头像", false, () =>
+            var chooseAvatar = SettingsAction(profile, profileFeedback, "更换头像", false, () =>
             {
                 var image = new OpenFileDialog { Filter = "PNG 或 JPEG|*.png;*.jpg;*.jpeg" };
                 if (image.ShowDialog(dialog) != true) return Task.FromResult<string>(null);
@@ -284,18 +321,18 @@ namespace WhaleChat
                 avatarPreview.Visibility = Visibility.Visible;
                 avatar = "data:image/" + (file.Extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "png" : "jpeg")
                     + ";base64," + Convert.ToBase64String(bytes);
-                return Task.FromResult("已选头像，保存鲸鱼后生效。");
+                return Task.FromResult("已选择头像，点击「保存资料」后生效。");
             });
             chooseAvatar.HorizontalAlignment = HorizontalAlignment.Left;
             avatarRow.Children.Add(chooseAvatar);
             profile.Children.Add(avatarRow);
-            var saveWhale = SettingsAction(profile, profileFeedback, "保存鲸鱼", true, async () =>
+            var saveWhale = SettingsAction(profile, profileFeedback, "保存资料", true, async () =>
             {
                 object body = avatar == null ? (object)new { name = name.Text, persona = persona.Text }
                     : new { name = name.Text, persona = persona.Text, avatar };
                 await connection.JsonAsync<object>(HttpMethod.Put, WhaleApi + "/me", body);
                 avatar = null;
-                return "鲸鱼资料已保存。";
+                return "角色资料已保存。";
             });
             saveWhale.HorizontalAlignment = HorizontalAlignment.Left;
             saveWhale.Margin = new Thickness(0, 14, 0, 0);
@@ -306,8 +343,8 @@ namespace WhaleChat
             CommunityAction(profile, "表情包管理", () => ShowWhaleStickersAsync(connection, dialog));
 
             var modelHeader = new DockPanel();
-            var modelState = Label(settings.connection == null ? "待配置" : "已配置", 12, Navy, true);
-            var modelStateBadge = Card(modelState, Sea, Brushes.Transparent, 9, new Thickness(9, 4, 9, 4));
+            var modelState = Label(settings.connection == null ? "待配置" : "已配置", 12, settings.connection == null ? Paint("#FFE0A3") : Cyan, true);
+            var modelStateBadge = Card(modelState, Paint("#3322607A"), Paint("#5564DFD1"), 10, new Thickness(10, 4, 10, 4));
             DockPanel.SetDock(modelStateBadge, Dock.Right);
             modelHeader.Children.Add(modelStateBadge);
             modelHeader.Children.Add(Label("模型连接", 20, Ink, true));
@@ -317,10 +354,7 @@ namespace WhaleChat
             string savedEndpoint = settings.connection == null ? null : settings.connection.endpoint;
             string savedAddress = savedEndpoint;
             string savedModel = settings.connection == null ? null : settings.connection.model;
-            var endpoint = new ComboBox { MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate };
-            var endpointOption = new Style(typeof(ComboBoxItem));
-            endpointOption.Setters.Add(new Setter(ComboBoxItem.PaddingProperty, new Thickness(8, 7, 8, 7)));
-            endpoint.ItemContainerStyle = endpointOption;
+            var endpoint = new ComboBox { MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate, ItemContainerStyle = DarkComboItemStyle };
             foreach (string preset in presets)
                 endpoint.Items.Add(new ComboBoxItem { Content = ModelServiceName(preset), Tag = preset, ToolTip = preset });
             var customChoice = new ComboBoxItem { Content = "自定义" };
@@ -346,8 +380,7 @@ namespace WhaleChat
                 presetAddress.Text = selectedAddress() ?? "";
                 presetAddress.Visibility = String.IsNullOrEmpty(presetAddress.Text) ? Visibility.Collapsed : Visibility.Visible;
             };
-            var model = new ComboBox { MinHeight = 40, MaxDropDownHeight = 350, Foreground = Ink, Template = ModelServicePickerTemplate };
-            model.ItemContainerStyle = endpointOption;
+            var model = new ComboBox { MinHeight = 40, MaxDropDownHeight = 350, Foreground = Ink, Template = ModelServicePickerTemplate, ItemContainerStyle = DarkComboItemStyle };
             var key = PasswordInput("填写自己的密钥");
             modelPanel.Children.Add(SettingsField("模型服务", endpoint));
             modelPanel.Children.Add(presetAddress);
@@ -375,7 +408,7 @@ namespace WhaleChat
             modelPanel.Children.Add(fetchModels);
             modelPanel.Children.Add(SettingsField("选择模型", model));
             var effort = new ComboBox { MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate,
-                ItemContainerStyle = endpointOption, SelectedValuePath = "Tag", IsEnabled = settings.supportsReasoningEffort };
+                ItemContainerStyle = DarkComboItemStyle, SelectedValuePath = "Tag", IsEnabled = settings.supportsReasoningEffort };
             effort.Items.Add(new ComboBoxItem { Content = "默认", Tag = "default" });
             effort.Items.Add(new ComboBoxItem { Content = "关闭", Tag = "none" });
             effort.Items.Add(new ComboBoxItem { Content = "极低", Tag = "minimal" });
@@ -484,28 +517,31 @@ namespace WhaleChat
                 var result = await connection.JsonAsync<WhaleInvitations>(HttpMethod.Get, WhaleApi + "/invitations");
                 if (connection != client) return;
                 StackPanel panel;
-                var dialog = CommunityDialog("鲸鱼邀请", out panel);
-                if (result.invitations.Length == 0) panel.Children.Add(Label("没有待处理的邀请。", 14, Muted));
+                var dialog = CommunityDialog("鲸鱼进群", out panel);
+                panel.Children.Add(Label("鲸鱼进群", 22, Ink, true));
+                if (result.invitations.Length == 0) panel.Children.Add(Label("目前没有待处理的进群邀请或申请。", 14, Muted, false, new Thickness(0, 12, 0, 0)));
                 foreach (var invite in result.invitations)
                 {
-                    panel.Children.Add(Label(invite.whaleName + " → " + invite.groupName, 15, Ink));
+                    var card = ManagementCard(panel, invite.whaleName + " → " + invite.groupName);
+                    var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
                     if (invite.canRespond == 1)
-                        CommunityAction(panel, "同意加入", async () =>
+                        CommunityAction(actions, "同意加入", async () =>
                         {
                             await connection.JsonAsync<object>(HttpMethod.Post, WhaleApi + "/invitations/" + invite.id + "/accept", new { });
                             dialog.Close();
                             await ShowWhaleInvitationsAsync();
-                        });
-                    CommunityAction(panel, invite.canRespond == 1 ? "拒绝" : "撤回邀请", async () =>
+                        }, primary: true);
+                    CommunityAction(actions, invite.canRespond == 1 ? "拒绝" : "撤回邀请", async () =>
                     {
                         await connection.JsonAsync<object>(HttpMethod.Post, WhaleApi + "/invitations/" + invite.id + "/decline", new { });
                         dialog.Close();
                         await ShowWhaleInvitationsAsync();
-                    });
+                    }, danger: true);
+                    card.Children.Add(actions);
                 }
                 dialog.Show();
             }
-            catch (Exception error) { ShowCommunityFeatureError(connection, error, "鲸鱼邀请"); }
+            catch (Exception error) { ShowCommunityFeatureError(connection, error, "鲸鱼进群"); }
         }
 
         private async Task ShowGroupWhalesAsync()
@@ -520,46 +556,58 @@ namespace WhaleChat
                 if (connection != client) return;
                 StackPanel panel;
                 var dialog = CommunityDialog("群里的鲸鱼", out panel);
+                panel.Children.Add(Label("群里的鲸鱼", 22, Ink, true));
                 foreach (var whale in result.whales)
                 {
-                    panel.Children.Add(Label(whale.name + " · #" + whale.id, 16, Ink));
-                    CommunityAction(panel, "@" + whale.name, () =>
+                    var card = ManagementCard(panel, whale.name + " · #" + whale.id);
+                    var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+                    CommunityAction(actions, "@" + whale.name, () =>
                     {
                         dialog.Close();
                         if (currentGroup != null && currentGroup.id == groupId) InsertWhaleReference(" @" + whale.id + " ");
                         return Task.CompletedTask;
-                    });
-                    CommunityAction(panel, "看看小窝", async () => await OpenCommunityNestAsync(whale.id, groupId, whale.owned));
-                    if (whale.owned) CommunityAction(panel, "设置唤醒", () =>
+                    }, primary: true);
+                    CommunityAction(actions, "看看小窝", async () => await OpenCommunityNestAsync(whale.id, groupId, whale.owned));
+                    if (whale.owned) CommunityAction(actions, "设置唤醒", () =>
                     {
                         ShowWakeDialog(connection, endpoint + "/" + whale.id + "/wake", whale.wake);
                         return Task.CompletedTask;
                     });
                     if (whale.owned || result.groupOwner)
-                        CommunityAction(panel, "从群里移除 " + whale.name, async () =>
+                        CommunityAction(actions, "从群里移除 " + whale.name, async () =>
                         {
                             await connection.JsonAsync<object>(HttpMethod.Delete, endpoint + "/" + whale.id);
                             dialog.Close();
                             await ShowGroupWhalesAsync();
-                        });
+                        }, danger: true);
+                    card.Children.Add(actions);
                 }
                 var ids = result.whales.Select(whale => whale.id).ToArray();
                 if (result.groupOwner)
-                    foreach (var target in result.available.Where(whale => !ids.Contains(whale.id)))
-                        CommunityAction(panel, "邀请 " + target.name + " · " + target.ownerName, async () =>
-                        {
-                            await connection.JsonAsync<object>(HttpMethod.Post, endpoint + "/" + target.id, new { });
-                            dialog.Close();
-                            MessageBox.Show(this, "申请已提交。");
-                        });
+                {
+                    var candidates = result.available.Where(whale => !ids.Contains(whale.id)).ToArray();
+                    if (candidates.Length > 0)
+                    {
+                        var inviteCard = ManagementCard(panel, "邀请其他鲸鱼加入");
+                        var inviteActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+                        foreach (var target in candidates)
+                            CommunityAction(inviteActions, "邀请 " + target.name + " · " + target.ownerName, async () =>
+                            {
+                                await connection.JsonAsync<object>(HttpMethod.Post, endpoint + "/" + target.id, new { });
+                                dialog.Close();
+                                MessageBox.Show(this, "申请已提交。");
+                            });
+                        inviteCard.Children.Add(inviteActions);
+                    }
+                }
                 else if (result.ownWhale.HasValue && !ids.Contains(result.ownWhale.Value))
                     CommunityAction(panel, "申请让我的鲸鱼加入", async () =>
                     {
                         await connection.JsonAsync<object>(HttpMethod.Post, endpoint + "/" + result.ownWhale, new { });
                         dialog.Close();
                         MessageBox.Show(this, "申请已提交。");
-                    });
-                if (panel.Children.Count == 0) panel.Children.Add(Label("群里还没有小鲸鱼。", 14, Muted));
+                    }, primary: true);
+                if (panel.Children.Count <= 1) panel.Children.Add(Label("群里还没有小鲸鱼。", 14, Muted, false, new Thickness(0, 12, 0, 0)));
                 dialog.Show();
             }
             catch (Exception error) { MessageBox.Show(this, Reason(error, "读取群鲸鱼失败。")); }
@@ -571,7 +619,7 @@ namespace WhaleChat
             var dialog = CommunityDialog("群聊唤醒", out panel);
             Func<string, bool, CheckBox> toggle = (text, value) =>
             {
-                var field = new CheckBox { Content = text, IsChecked = value, Margin = new Thickness(0, 7, 0, 0) };
+                var field = new CheckBox { Content = text, IsChecked = value, Foreground = Navy, Margin = new Thickness(0, 8, 0, 0) };
                 panel.Children.Add(field);
                 return field;
             };

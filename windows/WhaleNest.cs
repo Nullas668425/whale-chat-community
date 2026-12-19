@@ -27,7 +27,7 @@ namespace WhaleChat
             catch (Exception error)
             {
                 System.Diagnostics.Debug.WriteLine(error);
-                MessageBox.Show(this, "鲸鲸的小窝暂时无法打开。", "鲸鲸的窝");
+                MessageBox.Show(this, "小窝暂时无法打开，请稍后重试。", "我的小窝");
             }
         }
 
@@ -80,10 +80,11 @@ namespace WhaleChat
                 MinWidth = 440;
                 MinHeight = 370;
                 WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                Background = Paint("#19223C");
+                ApplyWindowTheme(this);
+                Background = Paint("#101D34");
 
                 var root = new DockPanel();
-                var header = new DockPanel { Margin = new Thickness(14, 7, 14, 7) };
+                var header = new DockPanel();
                 var back = MakeButton("关闭小窝", false);
                 back.Click += (s, e) => Close();
                 DockPanel.SetDock(back, Dock.Right);
@@ -91,6 +92,7 @@ namespace WhaleChat
                 if (owned && !personal)
                 {
                     var import = MakeButton("导入素材包", false);
+                    import.Margin = new Thickness(0, 0, 8, 0);
                     import.Click += async (s, e) =>
                     {
                         if (studio) Send(new { type = "openPacks" });
@@ -99,9 +101,19 @@ namespace WhaleChat
                     DockPanel.SetDock(import, Dock.Right);
                     header.Children.Add(import);
                 }
-                header.Children.Add(Label(studio ? "点家具互动 · 装修时拖动" : "戳一戳 · 喂饭", 13, Paint("#D3DEFF")));
-                DockPanel.SetDock(header, Dock.Top);
-                root.Children.Add(header);
+                var hint = Label(studio ? "点击家具互动 · 装修模式可自由拖拽摆放" : "戳一戳 · 喂饭", 13, Paint("#BCE6F7"));
+                hint.VerticalAlignment = VerticalAlignment.Center;
+                header.Children.Add(hint);
+                var headerBar = new Border
+                {
+                    Background = Paint("#E6132642"),
+                    BorderBrush = Line,
+                    BorderThickness = new Thickness(0, 0, 0, 1),
+                    Padding = new Thickness(16, 9, 14, 9),
+                    Child = header
+                };
+                DockPanel.SetDock(headerBar, Dock.Top);
+                root.Children.Add(headerBar);
                 root.Children.Add(surface);
                 Content = root;
                 PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
@@ -157,7 +169,7 @@ namespace WhaleChat
                     if (closed) return;
                     if (view != null) view.Dispose();
                     surface.Children.Clear();
-                    var problem = Label("鲸鲸的小窝暂时无法打开。请检查 Microsoft Edge WebView2 运行时后再试。", 15, Paint("#D3DEFF"));
+                    var problem = Label("小窝暂时无法打开，请检查 Microsoft Edge WebView2 运行时后再试。", 15, Paint("#D3DEFF"));
                     problem.Margin = new Thickness(22);
                     surface.Children.Add(problem);
                 }

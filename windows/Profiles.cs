@@ -35,9 +35,10 @@ namespace WhaleChat
             var portrait = new Border
             {
                 Width = size, Height = size, CornerRadius = new CornerRadius(size / 2.0), Background = Sea,
+                BorderBrush = LineStrong, BorderThickness = new Thickness(1),
                 Child = new TextBlock
                 {
-                    Text = Initial(name), Foreground = Navy, FontWeight = FontWeights.Bold, FontSize = size * .38,
+                    Text = Initial(name), Foreground = Ink, FontWeight = FontWeights.Bold, FontSize = size * .38,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
                 }
             };
@@ -142,7 +143,7 @@ namespace WhaleChat
             if (profileDrawer != null || account == null) return;
             var overlay = new Grid();
             profileDrawer = overlay;
-            var backdrop = new Border { Background = Paint("#66233B54") };
+            var backdrop = new Border { Background = Paint("#99040C18") };
             backdrop.MouseLeftButtonDown += (s, e) => CloseProfileDrawer();
             overlay.Children.Add(backdrop);
 
@@ -151,7 +152,7 @@ namespace WhaleChat
             close.HorizontalAlignment = HorizontalAlignment.Right;
             close.Click += (s, e) => CloseProfileDrawer();
             panel.Children.Add(close);
-            panel.Children.Add(ProfileAvatar(account, account.displayName, 64, false));
+            panel.Children.Add(ProfileAvatar(account, account.displayName, 66, false));
             panel.Children.Add(Label(account.displayName, 22, Ink, true, new Thickness(0, 12, 0, 3)));
             panel.Children.Add(Label(account.signature ?? "", 13, Muted, false, new Thickness(0, 0, 0, 18)));
             var edit = MakeButton("编辑资料", true);
@@ -161,9 +162,17 @@ namespace WhaleChat
             settings.Margin = new Thickness(0, 8, 0, 0);
             settings.Click += (s, e) => { CloseProfileDrawer(); ShowAccountSettings(); };
             panel.Children.Add(settings);
-            var card = Card(panel, White, Line, 0, new Thickness(0));
-            card.Width = 285;
-            card.HorizontalAlignment = HorizontalAlignment.Left;
+            var card = new Border
+            {
+                Background = SidebarGlass,
+                BorderBrush = LineStrong,
+                BorderThickness = new Thickness(0, 0, 1, 0),
+                CornerRadius = new CornerRadius(0, 22, 22, 0),
+                Width = 296,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Effect = GlassShadow(),
+                Child = panel
+            };
             overlay.Children.Add(card);
             overlay.PreviewKeyDown += (s, e) =>
             {
@@ -175,13 +184,15 @@ namespace WhaleChat
 
         private Window ProfileWindow(string title, StackPanel stack)
         {
-            return new Window
+            var dialog = new Window
             {
-                Owner = this, Title = title, Width = 460, MaxHeight = Math.Max(410, SystemParameters.WorkArea.Height - 48),
+                Owner = this, Title = title, Width = 468, MaxHeight = Math.Max(410, SystemParameters.WorkArea.Height - 48),
                 SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                ResizeMode = ResizeMode.NoResize, Background = White, FontFamily = FontFamily,
+                ResizeMode = ResizeMode.NoResize, FontFamily = FontFamily,
                 Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
             };
+            ApplyWindowTheme(dialog);
+            return dialog;
         }
 
         private void ShowAccountSettings()
@@ -236,17 +247,28 @@ namespace WhaleChat
 
             var nickname = Input("昵称", latest.displayName);
             AddProfileField(stack, "昵称", nickname);
-            var gender = new ComboBox { ItemsSource = GenderLabels, SelectedIndex = Math.Max(0, Array.IndexOf(GenderKeys, latest.gender)), MinHeight = 34 };
-            AddProfileField(stack, "性别（选填）", gender);
-            var showGender = new CheckBox { Content = "在群资料卡显示性别", IsChecked = latest.shareGender, Margin = new Thickness(0, 6, 0, 0) };
+            var gender = new ComboBox
+            {
+                ItemsSource = GenderLabels, SelectedIndex = Math.Max(0, Array.IndexOf(GenderKeys, latest.gender)),
+                MinHeight = 40, Foreground = Ink, Template = ModelServicePickerTemplate, ItemContainerStyle = DarkComboItemStyle
+            };
+            var genderFrame = Card(gender, InputFill, Line, 11, new Thickness(1));
+            AddProfileField(stack, "性别（选填）", genderFrame);
+            var showGender = new CheckBox { Content = "在群资料卡显示性别", Foreground = Navy, IsChecked = latest.shareGender, Margin = new Thickness(0, 8, 0, 0) };
             stack.Children.Add(showGender);
 
             DateTime value;
             var birthday = new DatePicker
             {
-                DisplayDateStart = new DateTime(1900, 1, 1), DisplayDateEnd = DateTime.Today, MinHeight = 34,
+                DisplayDateStart = new DateTime(1900, 1, 1), DisplayDateEnd = DateTime.Today, MinHeight = 38,
+                Background = InputFill, Foreground = Ink, BorderBrush = Line, BorderThickness = new Thickness(1),
                 SelectedDate = DateTime.TryParseExact(latest.birthday, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out value)
                     ? (DateTime?)value : null
+            };
+            birthday.Loaded += (s, e) =>
+            {
+                var box = birthday.Template == null ? null : birthday.Template.FindName("PART_TextBox", birthday) as System.Windows.Controls.Primitives.DatePickerTextBox;
+                if (box != null) { box.Background = Brushes.Transparent; box.Foreground = Ink; box.CaretBrush = Cyan; }
             };
             var dateRow = new DockPanel();
             var clearDate = MakeButton("清除", false);
@@ -256,7 +278,7 @@ namespace WhaleChat
             dateRow.Children.Add(clearDate);
             dateRow.Children.Add(birthday);
             AddProfileField(stack, "生日（选填）", dateRow);
-            var showBirthday = new CheckBox { Content = "在群资料卡显示生日的月和日", IsChecked = latest.shareBirthday, Margin = new Thickness(0, 6, 0, 0) };
+            var showBirthday = new CheckBox { Content = "在群资料卡显示生日的月和日", Foreground = Navy, IsChecked = latest.shareBirthday, Margin = new Thickness(0, 8, 0, 0) };
             stack.Children.Add(showBirthday);
             var signature = Input("个性签名", latest.signature ?? "");
             AddProfileField(stack, "个性签名（同群成员可见）", signature);

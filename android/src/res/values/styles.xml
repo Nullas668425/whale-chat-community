@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="WhaleTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="WhaleTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#2064C0</item>
-        <item name="android:windowBackground">#EFF5FC</item>
-        <item name="android:statusBarColor">#F9FCFF</item>
-        <item name="android:navigationBarColor">#F9FCFF</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#56D4E0</item>
+        <item name="android:colorControlActivated">#64DFD1</item>
+        <item name="android:colorControlNormal">#7BA5C7</item>
+        <item name="android:textColorPrimary">#EEF7FF</item>
+        <item name="android:textColorSecondary">#88A8C6</item>
+        <item name="android:windowBackground">#091124</item>
+        <item name="android:statusBarColor">#091124</item>
+        <item name="android:navigationBarColor">#091124</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

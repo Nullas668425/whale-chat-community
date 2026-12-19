@@ -13,8 +13,11 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.ImageDecoder;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.net.Uri;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -82,18 +85,23 @@ import org.json.JSONArray;
 
 public final class MainActivity extends Activity {
     private static final String TAG = "WhaleChat";
-    static final int BG = Color.rgb(237, 244, 251);
-    static final int WHITE = Color.rgb(252, 254, 255);
-    static final int INK = Color.rgb(16, 42, 67);
-    static final int NAVY = Color.rgb(21, 58, 91);
-    static final int SUB = Color.rgb(92, 121, 151);
-    static final int BLUE = Color.rgb(25, 118, 210);
-    private static final int BLUE_DARK = Color.rgb(18, 76, 151);
-    static final int CYAN = Color.rgb(31, 143, 151);
-    static final int LINE = Color.rgb(216, 231, 243);
-    static final int PALE = Color.rgb(232, 243, 252);
-    private static final int RED = Color.rgb(178, 58, 72);
-    private static final int GREEN = Color.rgb(33, 134, 106);
+    static final int BG = Color.rgb(9, 17, 36);
+    static final int SURFACE = Color.rgb(16, 29, 59);
+    static final int GLASS = 0xA816264A;
+    static final int GLASS_HIGH = 0x990D1834;
+    static final int INPUT_BG = 0xB80C1730;
+    static final int WHITE = Color.WHITE;
+    static final int INK = Color.rgb(242, 248, 255);
+    static final int NAVY = Color.rgb(207, 230, 251);
+    static final int SUB = Color.rgb(132, 162, 198);
+    static final int BLUE = Color.rgb(46, 153, 230);
+    private static final int BLUE_DARK = Color.rgb(36, 111, 227);
+    static final int CYAN = Color.rgb(110, 235, 224);
+    static final int LINE = 0x2E94CEFF;
+    static final int LINE_STRONG = 0x5E9ED8FF;
+    static final int PALE = 0x55223964;
+    private static final int RED = Color.rgb(255, 130, 150);
+    private static final int GREEN = Color.rgb(82, 232, 189);
     private static final int NOTIFICATION_REQUEST = 405;
     private static final ZoneId ZONE = ZoneId.systemDefault();
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZONE);
@@ -297,10 +305,45 @@ public final class MainActivity extends Activity {
         return background;
     }
 
+    GradientDrawable glassCard(float radius) {
+        GradientDrawable background = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xB2203560, 0xA417294B});
+        background.setCornerRadius(dp(radius));
+        background.setStroke(dp(1), 0x3E98D4FF);
+        return background;
+    }
+
+    GradientDrawable primaryGradient(float radius) {
+        GradientDrawable background = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF2572E8, 0xFF20A4DB, 0xFF2AC4C8});
+        background.setCornerRadius(dp(radius));
+        background.setStroke(dp(1), 0x55A6F0FF);
+        return background;
+    }
+
+    GradientDrawable canvasGradient() {
+        return new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF080F22, 0xFF101D3B, 0xFF0B1630});
+    }
+
     void pressBackground(View view, int color, float radius, int edge) {
         view.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x242064C0),
+                ColorStateList.valueOf(0x386EEBE0),
                 surface(color, radius, edge), null));
+    }
+
+    void pressPrimary(View view, float radius) {
+        view.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x44B4F4FF),
+                primaryGradient(radius), null));
+    }
+
+    void pressDrawable(View view, Drawable content) {
+        view.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x386EEBE0), content, null));
     }
 
     TextView label(String value, float size, int color, boolean bold) {
@@ -348,7 +391,7 @@ public final class MainActivity extends Activity {
         text.setInputType(kind);
         text.setHint(hint);
         text.setPadding(dp(14), dp(12), dp(14), dp(12));
-        text.setBackground(surface(WHITE, 14, LINE));
+        text.setBackground(surface(INPUT_BG, 14, LINE));
         return text;
     }
 
@@ -367,12 +410,13 @@ public final class MainActivity extends Activity {
 
     private void insetAndShow(View content, int color) {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(color);
+        root.setBackgroundColor(BG);
         screenRoot = root;
         profileDrawer = null;
+        root.addView(new AuroraBackdrop(), new FrameLayout.LayoutParams(-1, -1));
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
         if (Build.VERSION.SDK_INT >= 30) {
-            root.setOnApplyWindowInsetsListener((view, insets) -> {
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
                 Insets system = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 Insets keyboard = insets.getInsets(WindowInsets.Type.ime());
@@ -388,11 +432,11 @@ public final class MainActivity extends Activity {
                 if (bars != null) {
                     int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                    bars.setSystemBarsAppearance(light, light);
+                    bars.setSystemBarsAppearance(0, light);
                 }
             });
         }
-        root.requestApplyInsets();
+        content.requestApplyInsets();
     }
 
     private void showAuthLoading() {
@@ -440,28 +484,31 @@ public final class MainActivity extends Activity {
 
         LinearLayout hero = column();
         hero.setPadding(dp(20), dp(20), dp(20), dp(20));
-        hero.setBackground(gradient(27, 0xFF0C3656, 0xFF16819A));
+        GradientDrawable heroBg = gradient(26, 0xD80E224A, 0xD8174A7A, 0xD81C7A96);
+        heroBg.setStroke(dp(1), 0x5598DCFF);
+        hero.setBackground(heroBg);
+        hero.setElevation(dp(6));
         LinearLayout identity = row();
         identity.addView(avatar(R.drawable.whale_portrait),
                 new LinearLayout.LayoutParams(dp(60), dp(60)));
         LinearLayout identityText = column();
         identityText.setPadding(dp(14), 0, 0, 0);
-        identityText.addView(label(getString(R.string.app_name), 28, Color.WHITE, true));
-        identityText.addView(label("换一个地方，继续我们的聊天。", 13, 0xFFD8F3FA, false));
+        identityText.addView(label(getString(R.string.app_name), 27, Color.WHITE, true));
+        identityText.addView(label("在静谧深海，继续我们的聊天。", 13, 0xFFCBEFFA, false));
         identity.addView(identityText, new LinearLayout.LayoutParams(0, -2, 1));
         hero.addView(identity, new LinearLayout.LayoutParams(-1, -2));
-        TextView privacy = label("主人私聊 · 群聊 · 个人账号彼此隔离", 12, 0xFFE7F8FC, false);
+        TextView privacy = label("专属私聊 · 好友群聊 · 账号与模型彼此隔离", 12, 0xFFE3F9FF, false);
         privacy.setPadding(dp(13), dp(9), dp(13), dp(9));
-        privacy.setBackground(surface(0x2EFFFFFF, 13, Color.TRANSPARENT));
+        privacy.setBackground(surface(0x440A1E34, 13, LINE));
         LinearLayout.LayoutParams privacySize = new LinearLayout.LayoutParams(-2, -2);
         privacySize.topMargin = dp(16);
         hero.addView(privacy, privacySize);
         page.addView(hero, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout card = column();
-        card.setPadding(dp(18), dp(18), dp(18), dp(18));
-        card.setBackground(surface(WHITE, 24, LINE));
-        card.setElevation(dp(2));
+        card.setPadding(dp(18), dp(20), dp(18), dp(20));
+        card.setBackground(glassCard(24));
+        card.setElevation(dp(4));
         LinearLayout.LayoutParams cardSize = new LinearLayout.LayoutParams(-1, -2);
         cardSize.topMargin = dp(14);
         page.addView(card, cardSize);
@@ -469,10 +516,10 @@ public final class MainActivity extends Activity {
         String title;
         String subtitle;
         if (mode == AuthMode.REGISTER) {
-            title = authStatus.bootstrapRequired ? "初始化主人账号" : "注册" + getString(R.string.app_name);
+            title = authStatus.bootstrapRequired ? "初始化管理员账号" : "注册" + getString(R.string.app_name);
             subtitle = authStatus.bootstrapRequired
-                    ? "使用邮箱和密码创建实例管理员账号。"
-                    : "在所选自建服务器注册。";
+                    ? "使用邮箱和密码创建首个管理员账号，需要填写实例初始化密钥。"
+                    : "在所选自建服务器注册新账号。";
         } else if (mode == AuthMode.REGISTER_VERIFY) {
             title = "验证注册邮箱";
             subtitle = "六位验证码已发送，十分钟内有效。";
@@ -495,14 +542,15 @@ public final class MainActivity extends Activity {
 
         LinearLayout tabs = row();
         tabs.setPadding(0, dp(18), 0, dp(14));
-        TextView loginTab = action("登录", mode == AuthMode.LOGIN ? BLUE : PALE,
-                mode == AuthMode.LOGIN ? Color.WHITE : BLUE, Color.TRANSPARENT);
-        TextView registerTab = action("注册", mode == AuthMode.REGISTER || mode == AuthMode.REGISTER_VERIFY ? BLUE : PALE,
-                mode == AuthMode.REGISTER || mode == AuthMode.REGISTER_VERIFY ? Color.WHITE : BLUE,
-                Color.TRANSPARENT);
-        TextView resetTab = action("找回密码", mode == AuthMode.RESET || mode == AuthMode.RESET_VERIFY ? BLUE : PALE,
-                mode == AuthMode.RESET || mode == AuthMode.RESET_VERIFY ? Color.WHITE : BLUE,
-                Color.TRANSPARENT);
+        TextView loginTab = action("登录", mode == AuthMode.LOGIN ? 0x562B92E8 : PALE,
+                mode == AuthMode.LOGIN ? Color.WHITE : NAVY,
+                mode == AuthMode.LOGIN ? 0x668EE8FF : LINE);
+        TextView registerTab = action("注册", mode == AuthMode.REGISTER || mode == AuthMode.REGISTER_VERIFY ? 0x562B92E8 : PALE,
+                mode == AuthMode.REGISTER || mode == AuthMode.REGISTER_VERIFY ? Color.WHITE : NAVY,
+                mode == AuthMode.REGISTER || mode == AuthMode.REGISTER_VERIFY ? 0x668EE8FF : LINE);
+        TextView resetTab = action("找回密码", mode == AuthMode.RESET || mode == AuthMode.RESET_VERIFY ? 0x562B92E8 : PALE,
+                mode == AuthMode.RESET || mode == AuthMode.RESET_VERIFY ? Color.WHITE : NAVY,
+                mode == AuthMode.RESET || mode == AuthMode.RESET_VERIFY ? 0x668EE8FF : LINE);
         LinearLayout.LayoutParams tabOne = new LinearLayout.LayoutParams(0, dp(43), 1);
         LinearLayout.LayoutParams tabTwo = new LinearLayout.LayoutParams(0, dp(43), 1);
         LinearLayout.LayoutParams tabThree = new LinearLayout.LayoutParams(0, dp(43), 1.25f);
@@ -547,9 +595,9 @@ public final class MainActivity extends Activity {
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
             addField(card, "显示名称", displayName, 15);
             {
-                bootstrap = field("现有主人初始化密钥",
+                bootstrap = field("填写管理员初始化密钥",
                         InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-                addField(card, "实例初始化密钥（首次注册时填写）", bootstrap, 15);
+                addField(card, "管理员初始化密钥（首次部署必填，普通注册可留空）", bootstrap, 15);
             }
         }
         if (mode == AuthMode.REGISTER_VERIFY || mode == AuthMode.RESET_VERIFY) {
@@ -572,6 +620,7 @@ public final class MainActivity extends Activity {
         }
 
         TextView submit = action(submitLabel(mode), BLUE, Color.WHITE, Color.TRANSPARENT);
+        pressPrimary(submit, 15);
         LinearLayout.LayoutParams submitSize = new LinearLayout.LayoutParams(-1, dp(51));
         submitSize.topMargin = dp(17);
         card.addView(submit, submitSize);
@@ -618,7 +667,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (mode == AuthMode.REGISTER && authStatus.bootstrapRequired && actualBootstrap.isEmpty()) {
-                showWarning(error, "首次注册需要填写主人初始化密钥。");
+                showWarning(error, "首次部署需要填写管理员初始化密钥。");
                 if (finalBootstrap != null) finalBootstrap.requestFocus();
                 return;
             }
@@ -799,8 +848,9 @@ public final class MainActivity extends Activity {
         chatVisible = resumed;
 
         LinearLayout screen = column();
-        screen.setBackgroundColor(BG);
+        screen.setBackgroundColor(Color.TRANSPARENT);
         screen.addView(homeHeader(), new LinearLayout.LayoutParams(-1, -2));
+        line(screen);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -811,50 +861,59 @@ public final class MainActivity extends Activity {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
         LinearLayout hero = column();
-        hero.setPadding(dp(19), dp(18), dp(19), dp(18));
-        hero.setBackground(gradient(24, 0xFF123F67, 0xFF167B8B));
+        hero.setPadding(dp(20), dp(18), dp(20), dp(18));
+        GradientDrawable heroBg = gradient(24, 0xD80E224A, 0xD8174A7A, 0xD81C7A96);
+        heroBg.setStroke(dp(1), 0x5598DCFF);
+        hero.setBackground(heroBg);
+        hero.setElevation(dp(6));
         LinearLayout who = row();
         homeAvatar = profileBadge(selfProfile, account.displayName, false, this::showProfileDrawer);
-        who.addView(homeAvatar, new LinearLayout.LayoutParams(dp(62), dp(62)));
+        who.addView(homeAvatar, new LinearLayout.LayoutParams(dp(60), dp(60)));
         LinearLayout name = column();
         name.setPadding(dp(14), 0, 0, 0);
-        homeProfileName = label(selfProfile.displayName, 24, Color.WHITE, true);
+        homeProfileName = label(selfProfile.displayName, 22, Color.WHITE, true);
         name.addView(homeProfileName);
         name.addView(label(account.owner ? "自建服管理员" : "自建服成员",
-                12, 0xFFD5F1F7, false));
+                12, 0xFFB8F4F0, false));
         who.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         hero.addView(who, new LinearLayout.LayoutParams(-1, -2));
-        TextView note = label("创建自己的鲸鱼，也可以和朋友邀请鲸鱼进群。",
-                13, 0xFFF1FCFF, false);
+        TextView note = label("在星海深湾，与你的小鲸鱼和朋友随时相聚。",
+                13, 0xFFE4F6FF, false);
         note.setLineSpacing(dp(3), 1);
-        note.setPadding(0, dp(14), 0, 0);
+        note.setPadding(0, dp(13), 0, 0);
         hero.addView(note);
         content.addView(hero, new LinearLayout.LayoutParams(-1, -2));
 
         {
             LinearLayout privateChat = conversationCard(
-                    "鲸鲸私聊",
-                    "和自己的小鲸鱼聊天",
+                    "我的鲸鱼",
+                    "专属私聊",
                     R.drawable.whale_portrait,
                     true);
             privateChat.setOnClickListener(view -> openConversation(null));
             LinearLayout.LayoutParams privateSize = new LinearLayout.LayoutParams(-1, -2);
-            privateSize.topMargin = dp(13);
+            privateSize.topMargin = dp(14);
             content.addView(privateChat, privateSize);
         }
 
-        LinearLayout nest = conversationCard("我的小窝", "查看和导入素材包", R.drawable.whale_portrait, false);
+        LinearLayout nest = conversationCard("我的小窝", "装扮房间、互动陪伴与素材工坊", R.drawable.whale_portrait, false);
+        GradientDrawable nestBg = gradient(20, 0x621E94B8, 0x525668EC);
+        nestBg.setStroke(dp(1), 0x558EE8FF);
+        pressDrawable(nest, nestBg);
         nest.setOnClickListener(view -> community().ownNest());
         content.addView(nest, topMargin(dp(10)));
-        TextView settings = action("养鱼设置", WHITE, BLUE, LINE);
-        settings.setOnClickListener(view -> community().settings());
-        content.addView(settings, topMargin(dp(8)));
-        TextView whaleSpending = action("鲸鲸花费", WHITE, BLUE, LINE);
-        whaleSpending.setOnClickListener(view -> community().spending());
-        content.addView(whaleSpending, topMargin(dp(8)));
-        TextView whaleInvites = action("鲸鱼邀请", WHITE, BLUE, LINE);
-        whaleInvites.setOnClickListener(view -> community().invitations());
-        content.addView(whaleInvites, topMargin(dp(8)));
+
+        LinearLayout quickDock = row();
+        LinearLayout.LayoutParams dockParams = topMargin(dp(12));
+        quickDock.addView(quickTile(Glyph.SETTINGS, "鲸鱼与模型", () -> community().settings()),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams midTile = new LinearLayout.LayoutParams(0, -2, 1);
+        midTile.leftMargin = dp(9);
+        midTile.rightMargin = dp(9);
+        quickDock.addView(quickTile(Glyph.WALLET, "用量与花费", () -> community().spending()), midTile);
+        quickDock.addView(quickTile(Glyph.INVITE, "鲸鱼进群", () -> community().invitations()),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(quickDock, dockParams);
 
         if (!invitations.isEmpty()) {
             content.addView(sectionTitle("群聊邀请"), topMargin(dp(21)));
@@ -868,7 +927,7 @@ public final class MainActivity extends Activity {
         if (groups.isEmpty()) {
             TextView emptyGroups = label(account.owner
                             ? "还没有群聊。创建一个群，再邀请朋友加入。"
-                            : "还没有加入群聊。接受主人的邀请后会显示在这里。",
+                            : "还没有加入群聊。新建群聊或接受邀请后会显示在这里。",
                     13, SUB, false);
             emptyGroups.setPadding(dp(4), dp(10), dp(4), dp(10));
             content.addView(emptyGroups);
@@ -884,9 +943,9 @@ public final class MainActivity extends Activity {
             }
         }
         {
-            TextView create = action("＋ 新建群聊", WHITE, BLUE, LINE);
+            TextView create = action("＋ 新建群聊", PALE, CYAN, LINE_STRONG);
             create.setOnClickListener(view -> createGroupDialog());
-            content.addView(create, topMargins(-1, dp(54), dp(10)));
+            content.addView(create, topMargins(-1, dp(52), dp(12)));
         }
         insetAndShow(screen, BG);
     }
@@ -937,41 +996,60 @@ public final class MainActivity extends Activity {
 
     private View homeHeader() {
         LinearLayout header = row();
-        header.setPadding(dp(16), dp(10), dp(12), dp(10));
-        header.setBackgroundColor(WHITE);
+        header.setPadding(dp(16), dp(11), dp(12), dp(11));
+        header.setBackgroundColor(GLASS_HIGH);
         topAvatar = profileBadge(selfProfile, selfProfile.displayName, false, this::showProfileDrawer);
         header.addView(topAvatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
         LinearLayout title = column();
         title.setPadding(dp(11), 0, 0, 0);
-        title.addView(label(getString(R.string.app_name), 21, INK, true));
+        title.addView(label(getString(R.string.app_name), 20, INK, true));
         title.addView(label(account == null ? "" : account.email, 11, SUB, false));
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView menu = action("⋯", PALE, BLUE, Color.TRANSPARENT);
+        TextView menu = action("⋯", PALE, INK, Color.TRANSPARENT);
         menu.setTextSize(22);
         menu.setOnClickListener(this::showMenu);
-        header.addView(menu, new LinearLayout.LayoutParams(dp(46), dp(43)));
+        header.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(42)));
         return header;
+    }
+
+    private LinearLayout quickTile(Glyph glyph, String title, Runnable click) {
+        LinearLayout tile = column();
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(8), dp(13), dp(8), dp(12));
+        pressDrawable(tile, glassCard(18));
+        tile.addView(new ComposerGlyph(glyph, CYAN), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView caption = label(title, 12, INK, true);
+        caption.setPadding(0, dp(7), 0, 0);
+        tile.addView(caption);
+        tile.setOnClickListener(view -> click.run());
+        return tile;
     }
 
     private LinearLayout conversationCard(String title, String subtitle, int image, boolean hero) {
         LinearLayout card = row();
         card.setPadding(dp(15), dp(14), dp(14), dp(14));
-        pressBackground(card, hero ? 0xFFEAF5FC : WHITE, 18, LINE);
-        card.addView(avatar(image), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        if (hero) {
+            GradientDrawable bg = gradient(20, 0x562B92E8, 0x446F65F0);
+            bg.setStroke(dp(1), 0x5588D8FF);
+            pressDrawable(card, bg);
+        } else {
+            pressDrawable(card, glassCard(20));
+        }
+        card.addView(avatar(image), new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout text = column();
         text.setPadding(dp(12), 0, 0, 0);
         text.addView(label(title, 16, INK, true));
-        text.addView(label(subtitle, 11, SUB, false));
+        text.addView(label(subtitle, 12, hero ? 0xFFA6F4EC : SUB, false));
         card.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView arrow = label("›", 26, BLUE, false);
+        TextView arrow = label("›", 24, CYAN, false);
         arrow.setGravity(Gravity.CENTER);
-        card.addView(arrow, new LinearLayout.LayoutParams(dp(28), dp(45)));
+        card.addView(arrow, new LinearLayout.LayoutParams(dp(26), dp(42)));
         return card;
     }
 
     private TextView sectionTitle(String value) {
-        TextView title = label(value, 15, NAVY, true);
-        title.setPadding(dp(3), 0, 0, dp(6));
+        TextView title = label(value, 14, NAVY, true);
+        title.setPadding(dp(4), 0, 0, dp(6));
         return title;
     }
 
@@ -989,14 +1067,15 @@ public final class MainActivity extends Activity {
 
     private View invitationCard(ChatApi.Invitation invitation) {
         LinearLayout card = column();
-        card.setPadding(dp(15), dp(13), dp(15), dp(13));
-        card.setBackground(surface(0xFFEDF8F7, 17, 0xFFCFE7E3));
+        card.setPadding(dp(15), dp(14), dp(15), dp(14));
+        card.setBackground(surface(0xE0183D4E, 17, 0x7764DFD1));
         card.addView(label(invitation.groupName, 16, INK, true));
         card.addView(label("来自 " + invitation.inviterName, 12, SUB, false));
         LinearLayout actions = row();
         actions.setPadding(0, dp(10), 0, 0);
-        TextView accept = action("加入", CYAN, Color.WHITE, Color.TRANSPARENT);
-        TextView decline = action("拒绝", WHITE, SUB, LINE);
+        TextView accept = action("加入", BLUE, Color.WHITE, Color.TRANSPARENT);
+        pressPrimary(accept, 13);
+        TextView decline = action("拒绝", PALE, NAVY, LINE);
         actions.addView(accept, new LinearLayout.LayoutParams(0, dp(40), 1));
         LinearLayout.LayoutParams declineSize = new LinearLayout.LayoutParams(0, dp(40), 1);
         declineSize.leftMargin = dp(8);
@@ -1055,20 +1134,22 @@ public final class MainActivity extends Activity {
 
     private void buildConversation(ChatApi.Group group) {
         LinearLayout screen = column();
-        screen.setBackgroundColor(BG);
+        screen.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout header = row();
-        header.setPadding(dp(10), dp(8), dp(11), dp(9));
-        header.setBackgroundColor(WHITE);
-        TextView back = action("‹", PALE, BLUE, Color.TRANSPARENT);
-        back.setTextSize(29);
+        header.setPadding(dp(10), dp(10), dp(11), dp(10));
+        header.setBackgroundColor(GLASS_HIGH);
+        TextView back = action("‹", PALE, INK, Color.TRANSPARENT);
+        back.setTextSize(28);
         back.setContentDescription("返回会话列表");
         back.setOnClickListener(view -> showHome());
-        header.addView(back, new LinearLayout.LayoutParams(dp(43), dp(44)));
+        LinearLayout.LayoutParams backSlot = new LinearLayout.LayoutParams(dp(42), dp(42));
+        backSlot.rightMargin = dp(6);
+        header.addView(back, backSlot);
         topAvatar = profileBadge(selfProfile, selfProfile.displayName, false, this::showProfileDrawer);
-        header.addView(topAvatar, new LinearLayout.LayoutParams(dp(43), dp(43)));
+        header.addView(topAvatar, new LinearLayout.LayoutParams(dp(40), dp(40)));
         LinearLayout title = column();
         title.setPadding(dp(11), 0, 0, 0);
-        TextView conversationName = label(group == null ? "鲸鲸 · 主人私聊" : group.name, 18, INK, true);
+        TextView conversationName = label(group == null ? "我的鲸鱼" : group.name, 18, INK, true);
         conversationName.setSingleLine(true);
         conversationName.setEllipsize(TextUtils.TruncateAt.END);
         title.addView(conversationName);
@@ -1077,17 +1158,17 @@ public final class MainActivity extends Activity {
         connectionDot = new View(this);
         connectionDot.setBackground(surface(SUB, 9, Color.TRANSPARENT));
         state.addView(connectionDot, new LinearLayout.LayoutParams(dp(7), dp(7)));
-        status = label(group == null ? "私聊" : group.memberCount + " 位成员",
+        status = label(group == null ? "专属私聊" : group.memberCount + " 位成员",
                 11, SUB, false);
         status.setPadding(dp(6), 0, 0, 0);
         state.addView(status);
         title.addView(state);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView menu = action("⋯", PALE, BLUE, Color.TRANSPARENT);
+        TextView menu = action("⋯", PALE, INK, Color.TRANSPARENT);
         menu.setTextSize(22);
         menu.setContentDescription("会话选项");
         menu.setOnClickListener(this::showMenu);
-        header.addView(menu, new LinearLayout.LayoutParams(dp(46), dp(44)));
+        header.addView(menu, new LinearLayout.LayoutParams(dp(42), dp(42)));
         screen.addView(header, new LinearLayout.LayoutParams(-1, -2));
         line(screen);
 
@@ -1096,14 +1177,14 @@ public final class MainActivity extends Activity {
         list.setDivider(null);
         list.setDividerHeight(0);
         list.setClipToPadding(false);
-        list.setPadding(0, dp(4), 0, dp(6));
+        list.setPadding(0, dp(8), 0, dp(10));
         list.setSelector(android.R.color.transparent);
         list.setTranscriptMode(ListView.TRANSCRIPT_MODE_DISABLED);
         LinearLayout older = column();
         older.setGravity(Gravity.CENTER);
-        olderButton = action("加载更早的记录", PALE, BLUE, LINE);
+        olderButton = action("加载更早的记录", PALE, CYAN, LINE);
         LinearLayout.LayoutParams olderSize = new LinearLayout.LayoutParams(-2, -2);
-        olderSize.setMargins(0, dp(8), 0, dp(5));
+        olderSize.setMargins(0, dp(8), 0, dp(6));
         older.addView(olderButton, olderSize);
         olderButton.setVisibility(View.GONE);
         olderButton.setOnClickListener(view -> loadOlder());
@@ -1111,37 +1192,42 @@ public final class MainActivity extends Activity {
         adapter = new Timeline();
         list.setAdapter(adapter);
         center.addView(list, new FrameLayout.LayoutParams(-1, -1));
-        empty = label("正在加载聊天记录…", 14, SUB, false);
+        empty = label("正在加载聊天记录…", 14, NAVY, false);
         empty.setGravity(Gravity.CENTER);
-        empty.setPadding(dp(18), dp(12), dp(18), dp(12));
-        empty.setBackground(surface(0xDDFBFDFF, 16, LINE));
+        empty.setPadding(dp(20), dp(13), dp(20), dp(13));
+        empty.setBackground(glassCard(18));
         center.addView(empty, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         screen.addView(center, new LinearLayout.LayoutParams(-1, 0, 1));
-        line(screen);
 
         LinearLayout mediaComposer = column();
-        mediaComposer.setBackgroundColor(WHITE);
+        GradientDrawable capsuleBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xC217294E, 0xB8101E3A});
+        capsuleBg.setCornerRadius(dp(24));
+        capsuleBg.setStroke(dp(1), 0x469AD8FF);
+        mediaComposer.setBackground(capsuleBg);
+        mediaComposer.setElevation(dp(8));
         draftFileRow = row();
-        draftFileRow.setPadding(dp(10), 0, dp(10), 0);
+        draftFileRow.setPadding(dp(12), dp(4), dp(12), 0);
         android.widget.HorizontalScrollView files = new android.widget.HorizontalScrollView(this);
         files.setHorizontalScrollBarEnabled(false);
         files.addView(draftFileRow);
         mediaComposer.addView(files);
         LinearLayout input = row();
         input.setGravity(Gravity.BOTTOM);
-        input.setPadding(dp(12), dp(9), dp(12), dp(3));
-        input.setBackgroundColor(WHITE);
+        input.setPadding(dp(10), dp(8), dp(10), dp(2));
+        input.setBackgroundColor(Color.TRANSPARENT);
         composer = new EditText(this);
-        composer.setBackground(surface(0xFFF0F5FC, 17, LINE));
+        composer.setBackgroundColor(Color.TRANSPARENT);
         composer.setTextColor(INK);
         composer.setHintTextColor(SUB);
-        composer.setTextSize(16);
-        composer.setHint(group == null ? "给鲸鲸发消息…" : "和群友说点什么…");
+        composer.setTextSize(15.5f);
+        composer.setHint(group == null ? "给我的鲸鱼发消息…" : "和群友说点什么…");
         composer.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        composer.setPadding(dp(14), dp(11), dp(14), dp(11));
-        composer.setMinHeight(dp(48));
+        composer.setPadding(dp(10), dp(9), dp(10), dp(9));
+        composer.setMinHeight(dp(44));
         composer.setMaxLines(4);
         EditText inputField = composer;
         composer.addTextChangedListener(new android.text.TextWatcher() {
@@ -1154,15 +1240,16 @@ public final class MainActivity extends Activity {
         composer.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4000)});
         input.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         TextView send = action("发送", BLUE, Color.WHITE, Color.TRANSPARENT);
+        pressPrimary(send, 18);
         send.setOnClickListener(view -> queueMessage());
-        LinearLayout.LayoutParams sendSize = new LinearLayout.LayoutParams(dp(66), dp(48));
-        sendSize.leftMargin = dp(8);
+        LinearLayout.LayoutParams sendSize = new LinearLayout.LayoutParams(dp(66), dp(42));
+        sendSize.leftMargin = dp(6);
         input.addView(send, sendSize);
         messageInput = input;
         mediaComposer.addView(input, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout tools = row();
-        tools.setPadding(dp(10), 0, dp(10), dp(3));
+        tools.setPadding(dp(8), 0, dp(8), dp(4));
         addComposerTool(tools, Glyph.MICROPHONE, "语音", this::openVoiceComposer);
         addComposerTool(tools, Glyph.PHOTO, "图片", () -> pickChatFile("image"));
         addComposerTool(tools, Glyph.VIDEO, "视频", () -> pickChatFile("video"));
@@ -1171,9 +1258,11 @@ public final class MainActivity extends Activity {
         mediaComposer.addView(tools, new LinearLayout.LayoutParams(-1, -2));
         mediaComposer.addView(buildStickerShelf(), new LinearLayout.LayoutParams(-1, -2));
         mediaComposer.addView(buildVoiceComposer(), new LinearLayout.LayoutParams(-1, -2));
-        screen.addView(mediaComposer, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams composerSlot = new LinearLayout.LayoutParams(-1, -2);
+        composerSlot.setMargins(dp(12), dp(4), dp(12), dp(10));
+        screen.addView(mediaComposer, composerSlot);
         updateDraftFileRow();
-        insetAndShow(screen, WHITE);
+        insetAndShow(screen, BG);
         connection("正在连接", SUB);
     }
 
@@ -1394,7 +1483,7 @@ public final class MainActivity extends Activity {
         empty.setVisibility(noRows ? View.VISIBLE : View.GONE);
         if (noRows) {
             empty.setText(currentGroup == null
-                    ? "还没有消息。和鲸鲸说句话吧。"
+                    ? "还没有消息。打个招呼开始聊天吧。"
                     : "群聊还很安静，来开启第一个话题吧。");
         }
         if (tail && !noRows) {
@@ -1427,13 +1516,13 @@ public final class MainActivity extends Activity {
         int whalesId = index++;
         if (currentGroup != null) menu.getMenu().add(0, whalesId, 3, "群里的鲸鱼");
         int settingsId = index++;
-        menu.getMenu().add(0, settingsId, 3, "养鱼设置");
+        menu.getMenu().add(0, settingsId, 3, "鲸鱼与模型");
         int privateSettingsId = index++;
         if (currentGroup == null) menu.getMenu().add(0, privateSettingsId, 3, "私聊设置");
         int spendingId = index++;
-        menu.getMenu().add(0, spendingId, 3, "鲸鲸花费");
+        menu.getMenu().add(0, spendingId, 3, "用量与花费");
         int whaleInvitesId = index++;
-        menu.getMenu().add(0, whaleInvitesId, 3, "鲸鱼邀请");
+        menu.getMenu().add(0, whaleInvitesId, 3, "鲸鱼进群");
         int nestId = index;
         menu.getMenu().add(0, index++, 3, "我的小窝");
         int refreshId = index;
@@ -1557,7 +1646,8 @@ public final class MainActivity extends Activity {
         if (account == null) return;
         EditText name = field("群聊名称", InputType.TYPE_CLASS_TEXT);
         LinearLayout body = column();
-        body.setPadding(dp(22), dp(8), dp(22), 0);
+        body.setBackgroundColor(BG);
+        body.setPadding(dp(22), dp(14), dp(22), dp(8));
         body.addView(label("创建一个和群友聊天的地方", 20, INK, true));
         body.addView(label("群友只能看到加入群聊之后的消息。", 12, SUB, false));
         addField(body, "群名称", name, 16);
@@ -1602,7 +1692,8 @@ public final class MainActivity extends Activity {
         EditText email = field("对方注册邮箱",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         LinearLayout body = column();
-        body.setPadding(dp(22), dp(8), dp(22), 0);
+        body.setBackgroundColor(BG);
+        body.setPadding(dp(22), dp(14), dp(22), dp(8));
         body.addView(label("邀请群友", 20, INK, true));
         body.addView(label(group.name + " · 对方接受后即可加入", 12, SUB, false));
         addField(body, "邮箱", email, 16);
@@ -1656,7 +1747,8 @@ public final class MainActivity extends Activity {
 
     private void showMembersDialog(ChatApi.Group group, List<ChatApi.Member> members) {
         ScrollView scroll = new ScrollView(this);
-        scroll.setPadding(dp(18), dp(12), dp(18), dp(8));
+        scroll.setBackgroundColor(BG);
+        scroll.setPadding(dp(18), dp(14), dp(18), dp(10));
         LinearLayout body = column();
         body.addView(label(group.name, 21, INK, true));
         body.addView(label(members.size() + " 位成员", 12, SUB, false));
@@ -1666,15 +1758,15 @@ public final class MainActivity extends Activity {
         for (ChatApi.Member member : members) {
             LinearLayout card = row();
             card.setPadding(dp(12), dp(10), dp(10), dp(10));
-            card.setBackground(surface(WHITE, 13, LINE));
+            card.setBackground(glassCard(14));
             TextView initial = label(member.displayName.isEmpty() ? "鲸" : member.displayName.substring(0, 1),
                     16, Color.WHITE, true);
             initial.setGravity(Gravity.CENTER);
-            initial.setBackground(surface(member.owner() ? CYAN : BLUE, 20, Color.TRANSPARENT));
+            initial.setBackground(surface(member.owner() ? 0xFF1A8C9C : BLUE_DARK, 20, LINE_STRONG));
             card.addView(initial, new LinearLayout.LayoutParams(dp(40), dp(40)));
             LinearLayout text = column();
             text.setPadding(dp(11), 0, 0, 0);
-            text.addView(label(member.displayName + (member.owner() ? " · 主人" : ""),
+            text.addView(label(member.displayName + (member.owner() ? " · 群主" : ""),
                     14, INK, true));
             if (!member.email.isEmpty()) text.addView(label(member.email, 11, SUB, false));
             card.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1717,11 +1809,11 @@ public final class MainActivity extends Activity {
 
     private void requestBackground() {
         if (account == null || !account.owner) {
-            toast("后台提醒目前只用于主人私聊。");
+            toast("后台提醒目前仅支持管理员的私聊会话。");
             return;
         }
         if (cursor < 0) {
-            toast("请先打开鲸鲸私聊再开启提醒。");
+            toast("请先打开「我的鲸鱼」私聊后再开启提醒。");
             return;
         }
         if (Build.VERSION.SDK_INT >= 33
@@ -1863,18 +1955,18 @@ public final class MainActivity extends Activity {
         button.setGravity(Gravity.CENTER);
         button.setFocusable(true);
         button.setContentDescription(title);
-        pressBackground(button, WHITE, 12, Color.TRANSPARENT);
-        button.addView(new ComposerGlyph(glyph, BLUE_DARK), new LinearLayout.LayoutParams(dp(19), dp(19)));
+        pressBackground(button, Color.TRANSPARENT, 12, Color.TRANSPARENT);
+        button.addView(new ComposerGlyph(glyph, CYAN), new LinearLayout.LayoutParams(dp(19), dp(19)));
         TextView text = label(title, 13, NAVY, false);
         text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         text.setPadding(dp(5), 0, 0, 0);
         button.addView(text);
-        target.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
+        target.addView(button, new LinearLayout.LayoutParams(0, dp(46), 1));
         button.setOnClickListener(view -> click.run());
     }
 
     private TextView stickerShelfButton(String glyph, String title) {
-        TextView button = action(glyph, PALE, BLUE, LINE);
+        TextView button = action(glyph, PALE, CYAN, LINE);
         button.setTextSize(22);
         button.setContentDescription(title);
         button.setPadding(0, 0, 0, 0);
@@ -1887,22 +1979,23 @@ public final class MainActivity extends Activity {
         voiceComposer.setPadding(dp(12), dp(9), dp(12), dp(9));
 
         LinearLayout summary = row();
-        summary.setBackground(surface(PALE, 16, LINE));
+        summary.setBackground(glassCard(16));
         summary.setPadding(dp(13), dp(10), dp(13), dp(10));
         summary.addView(new ComposerGlyph(Glyph.WAVE, CYAN), new LinearLayout.LayoutParams(dp(22), dp(22)));
         voiceStatus = label("", 15, INK, true);
         voiceStatus.setPadding(dp(9), 0, 0, 0);
         voiceStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         summary.addView(voiceStatus, new LinearLayout.LayoutParams(0, -2, 1));
-        voiceClock = label("0:00", 18, BLUE_DARK, true);
+        voiceClock = label("0:00", 18, CYAN, true);
         voiceClock.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         summary.addView(voiceClock);
         voiceComposer.addView(summary, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout controls = row();
-        voiceCancel = action("返回", WHITE, NAVY, LINE);
-        voicePreviewButton = action("试听", PALE, BLUE_DARK, LINE);
+        voiceCancel = action("返回", PALE, NAVY, LINE);
+        voicePreviewButton = action("试听", PALE, CYAN, LINE);
         voicePrimary = action("开始录音", BLUE, Color.WHITE, Color.TRANSPARENT);
+        pressPrimary(voicePrimary, 15);
         for (TextView button : new TextView[]{voiceCancel, voicePreviewButton, voicePrimary}) {
             LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -2, 1);
             slot.leftMargin = button == voiceCancel ? 0 : dp(8);
@@ -2637,11 +2730,15 @@ public final class MainActivity extends Activity {
         public View getView(int position, View candidate, ViewGroup parent) {
             Row row = rows.get(position);
             if (row.date != null) {
+                LinearLayout holder = column();
+                holder.setGravity(Gravity.CENTER);
+                holder.setPadding(0, dp(10), 0, dp(10));
                 TextView day = label(row.date.equals(LocalDate.now(ZONE))
-                        ? "今天" : DAY.format(row.date), 12, SUB, true);
-                day.setGravity(Gravity.CENTER);
-                day.setPadding(0, dp(12), 0, dp(9));
-                return day;
+                        ? "今天" : DAY.format(row.date), 11, 0xFFA8C9E2, true);
+                day.setPadding(dp(12), dp(4), dp(12), dp(4));
+                day.setBackground(surface(0x661A3555, 11, 0x3386C8EE));
+                holder.addView(day, new LinearLayout.LayoutParams(-2, -2));
+                return holder;
             }
             return bubble(row);
         }
@@ -2690,20 +2787,23 @@ public final class MainActivity extends Activity {
         LinearLayout column = column();
         column.setGravity(mine ? Gravity.END : Gravity.START);
         if (!mine) {
-            TextView name = label(speaker, 11, currentGroup == null ? SUB : CYAN, true);
+            TextView name = label(speaker, 11.5f, currentGroup == null ? 0xFF8DECE2 : CYAN, true);
             name.setPadding(dp(4), 0, 0, dp(4));
             column.addView(name);
         }
         LinearLayout content = column();
-        content.setPadding(dp(12), dp(10), dp(12), dp(10));
-        GradientDrawable shape = surface(mine ? BLUE_DARK : WHITE, 17,
-                mine ? Color.TRANSPARENT : LINE);
-        float high = dp(17);
-        float low = dp(5);
+        content.setPadding(dp(15), dp(11), dp(15), dp(11));
+        GradientDrawable shape = mine
+                ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF246FE3, 0xFF1F9FD8, 0xFF26BFC6})
+                : new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xB2223864, 0xA6192C50});
+        shape.setStroke(dp(1), mine ? 0x55A6F0FF : 0x44A4D8FF);
+        float high = dp(20);
+        float low = dp(6);
         shape.setCornerRadii(mine
                 ? new float[]{high, high, low, low, high, high, high, high}
                 : new float[]{low, low, high, high, high, high, high, high});
         content.setBackground(shape);
+        content.setElevation(dp(mine ? 4 : 3));
         String value = message == null ? outbox.text : message.text;
         if (message == null) {
             addBubbleText(content, value, mine);
@@ -2734,8 +2834,8 @@ public final class MainActivity extends Activity {
         if (message == null) {
             metadata = outbox.failure == null ? "正在发送…" : "发送失败 · 点此重试";
         } else {
-            metadata = (ChatApi.QQ.equals(message.source) ? "QQ" : "App")
-                    + " · " + CLOCK.format(message.time);
+            metadata = (ChatApi.QQ.equals(message.source) ? "QQ · " : "")
+                    + CLOCK.format(message.time);
         }
         TextView info = label(metadata, 11,
                 outbox != null && outbox.failure != null ? RED : SUB, false);
@@ -2820,7 +2920,7 @@ public final class MainActivity extends Activity {
             return;
         }
         String caption = attachment.available ? "▶  播放视频" : image ? "图片暂不可用" : "视频暂不可用";
-        TextView media = action(caption, PALE, BLUE, LINE);
+        TextView media = action(caption, PALE, INK, LINE);
         media.setEnabled(attachment.available);
         if (attachment.available && video) media.setOnClickListener(view -> openVideo(attachment));
         content.addView(media, topMargins(-2, -2, dp(5)));
@@ -2830,14 +2930,14 @@ public final class MainActivity extends Activity {
         LinearLayout voice = row();
         voice.setMinimumHeight(dp(44));
         voice.setPadding(dp(11), dp(7), dp(11), dp(7));
-        pressBackground(voice, PALE, 12, LINE);
+        pressBackground(voice, 0x55122640, 12, LINE);
         voice.addView(new ComposerGlyph(Glyph.WAVE, CYAN), new LinearLayout.LayoutParams(dp(18), dp(18)));
         String duration = durationMs > 0 ? voiceTime(Math.max(1000, durationMs)) : "";
-        TextView name = label(caption, 13, BLUE_DARK, true);
+        TextView name = label(caption, 13, INK, true);
         name.setPadding(dp(7), 0, 0, 0);
         voice.addView(name);
         if (!duration.isEmpty()) {
-            TextView length = label(duration, 12, SUB, false);
+            TextView length = label(duration, 12, NAVY, false);
             length.setPadding(dp(9), 0, 0, 0);
             voice.addView(length);
         }
@@ -2971,17 +3071,22 @@ public final class MainActivity extends Activity {
         FrameLayout overlay = new FrameLayout(this);
         profileDrawer = overlay;
         View backdrop = new View(this);
-        backdrop.setBackgroundColor(0x66233B54);
+        backdrop.setBackgroundColor(0x99040C18);
         backdrop.setOnClickListener(view -> closeProfileDrawer());
         overlay.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout panel = column();
         panel.setClickable(true);
-        panel.setPadding(dp(22), dp(16), dp(22), dp(20));
-        panel.setBackgroundColor(WHITE);
-        TextView close = action("关闭", PALE, BLUE, LINE);
+        panel.setPadding(dp(22), dp(18), dp(22), dp(20));
+        GradientDrawable drawerBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xF20B152E, 0xF2111F42});
+        float drawerRadius = dp(24);
+        drawerBg.setCornerRadii(new float[]{0, 0, drawerRadius, drawerRadius, drawerRadius, drawerRadius, 0, 0});
+        drawerBg.setStroke(dp(1), 0x4494CEFF);
+        panel.setBackground(drawerBg);
+        TextView close = action("关闭", PALE, INK, LINE);
         close.setOnClickListener(view -> closeProfileDrawer());
-        LinearLayout.LayoutParams closeSlot = new LinearLayout.LayoutParams(dp(60), dp(42));
+        LinearLayout.LayoutParams closeSlot = new LinearLayout.LayoutParams(dp(64), dp(40));
         closeSlot.gravity = Gravity.END;
         panel.addView(close, closeSlot);
         panel.addView(profileBadge(selfProfile, selfProfile.displayName, false, null),
@@ -2991,9 +3096,10 @@ public final class MainActivity extends Activity {
         TextView signature = label(account.signature, 14, SUB, false);
         panel.addView(signature, topMargin(dp(5)));
         TextView edit = action("编辑资料", BLUE, WHITE, Color.TRANSPARENT);
+        pressPrimary(edit, 15);
         edit.setOnClickListener(view -> { closeProfileDrawer(); editCurrentProfile(); });
         panel.addView(edit, topMargins(-1, dp(48), dp(20)));
-        TextView settings = action("设置", PALE, BLUE, LINE);
+        TextView settings = action("设置", PALE, INK, LINE);
         settings.setOnClickListener(view -> { closeProfileDrawer(); showAccountSettings(); });
         panel.addView(settings, topMargins(-1, dp(48), dp(8)));
         ScrollView scroll = new ScrollView(this);
@@ -3036,7 +3142,7 @@ public final class MainActivity extends Activity {
             toast("已关闭后台提醒");
         } else {
             new AlertDialog.Builder(this).setTitle("开启后台提醒")
-                    .setMessage("手机锁屏时，系统会连接鲸鲸私聊并在收到新回复时提醒你。系统会显示一条常驻连接通知。")
+                    .setMessage("手机锁屏时，系统会保持连接并在收到新回复时提醒你，状态栏会显示一条常驻运行通知。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("开启", (dialog, which) -> requestBackground()).show();
         }
@@ -3082,17 +3188,19 @@ public final class MainActivity extends Activity {
         if (active == null || profileBusy) return;
         profileBusy = true;
         LinearLayout form = column();
-        form.setPadding(dp(22), dp(8), dp(22), dp(8));
+        form.setBackgroundColor(BG);
+        form.setPadding(dp(22), dp(12), dp(22), dp(12));
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BG);
         scroll.addView(form);
         LinearLayout avatarRow = row();
         AvatarBadge preview = profileBadge(saved, saved.displayName, false, null);
         avatarRow.addView(preview, new LinearLayout.LayoutParams(dp(54), dp(54)));
-        TextView choose = action("选择头像", PALE, BLUE, LINE);
+        TextView choose = action("选择头像", PALE, INK, LINE);
         LinearLayout.LayoutParams chooseSize = new LinearLayout.LayoutParams(0, dp(46), 1);
         chooseSize.leftMargin = dp(10);
         avatarRow.addView(choose, chooseSize);
-        TextView remove = action("恢复默认", PALE, BLUE, LINE);
+        TextView remove = action("恢复默认", PALE, NAVY, LINE);
         LinearLayout.LayoutParams removeSize = new LinearLayout.LayoutParams(0, dp(46), 1);
         removeSize.leftMargin = dp(6);
         avatarRow.addView(remove, removeSize);
@@ -3103,6 +3211,8 @@ public final class MainActivity extends Activity {
         addField(form, "昵称", nickname, dp(10));
         form.addView(sectionTitle("性别（选填）"), topMargin(dp(10)));
         Spinner gender = new Spinner(this, Spinner.MODE_DROPDOWN);
+        gender.setBackground(surface(INPUT_BG, 12, LINE));
+        gender.setPadding(dp(8), 0, dp(8), 0);
         ArrayAdapter<String> choices = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, GENDER_LABELS);
         choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         gender.setAdapter(choices);
@@ -3113,8 +3223,8 @@ public final class MainActivity extends Activity {
 
         form.addView(sectionTitle("生日（选填）"), topMargin(dp(10)));
         LinearLayout birthRow = row();
-        TextView birthday = action(saved.birthday.isEmpty() ? "选择日期" : saved.birthday, PALE, BLUE, LINE);
-        TextView clearDate = action("清除", PALE, BLUE, LINE);
+        TextView birthday = action(saved.birthday.isEmpty() ? "选择日期" : saved.birthday, PALE, INK, LINE);
+        TextView clearDate = action("清除", PALE, NAVY, LINE);
         birthRow.addView(birthday, new LinearLayout.LayoutParams(0, dp(43), 1));
         LinearLayout.LayoutParams clearSize = new LinearLayout.LayoutParams(dp(62), dp(43));
         clearSize.leftMargin = dp(7);
@@ -3359,7 +3469,8 @@ public final class MainActivity extends Activity {
                     if (isDestroyed() || api != active) return;
                     if (currentGroup == null || currentGroup.id != groupId) { profileBusy = false; return; }
                     LinearLayout card = column();
-                    card.setPadding(dp(22), dp(7), dp(22), dp(12));
+                    card.setBackgroundColor(BG);
+                    card.setPadding(dp(22), dp(12), dp(22), dp(14));
                     card.addView(profileBadge(profile, profile.displayName, false, null),
                             new LinearLayout.LayoutParams(dp(70), dp(70)));
                     card.addView(label(profile.displayName, 22, INK, true), topMargin(dp(10)));
@@ -3390,7 +3501,58 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private enum Glyph { MICROPHONE, PHOTO, VIDEO, SMILE, WAVE }
+    private enum Glyph { MICROPHONE, PHOTO, VIDEO, SMILE, WAVE, SETTINGS, WALLET, INVITE }
+
+    private final class AuroraBackdrop extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int lastW, lastH;
+        private Shader base, orbCyan, orbViolet, orbMint;
+
+        AuroraBackdrop() {
+            super(MainActivity.this);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        private void prepare(int w, int h) {
+            if (w == lastW && h == lastH && base != null) return;
+            lastW = w;
+            lastH = h;
+            base = new LinearGradient(0, 0, w, h,
+                    new int[]{0xFF080F22, 0xFF101D3B, 0xFF0B1630},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
+            float max = Math.max(w, h);
+            orbCyan = new RadialGradient(w * 0.12f, h * 0.08f, max * 0.62f,
+                    new int[]{0x5C25C6E8, 0x20207ED8, 0x000A1228},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+            orbViolet = new RadialGradient(w * 0.92f, h * 0.88f, max * 0.66f,
+                    new int[]{0x547864F2, 0x204A44C8, 0x000A1228},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+            orbMint = new RadialGradient(w * 0.82f, h * 0.14f, max * 0.48f,
+                    new int[]{0x384FE6D8, 0x122290B8, 0x000A1228},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            prepare(w, h);
+            paint.setShader(base);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(orbCyan);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(orbViolet);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(orbMint);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+            paint.setColor(0x66D8F4FF);
+            float[][] stars = {{0.18f, 0.14f, 1.3f}, {0.42f, 0.09f, 1.1f}, {0.72f, 0.18f, 1.4f},
+                    {0.86f, 0.32f, 1.0f}, {0.28f, 0.36f, 0.9f}, {0.63f, 0.27f, 1.1f}};
+            for (float[] star : stars) {
+                canvas.drawCircle(w * star[0], h * star[1], dp(star[2]), paint);
+            }
+        }
+    }
 
     private final class ComposerGlyph extends View {
         private final Glyph glyph;
@@ -3444,6 +3606,25 @@ public final class MainActivity extends Activity {
                     canvas.drawLine(12, 3, 12, 21, stroke);
                     canvas.drawLine(16, 7, 16, 17, stroke);
                     canvas.drawLine(20, 10, 20, 14, stroke);
+                    break;
+                case SETTINGS:
+                    canvas.drawCircle(12, 12, 3.2f, stroke);
+                    canvas.drawCircle(12, 12, 7.8f, stroke);
+                    canvas.drawLine(12, 2, 12, 4.2f, stroke);
+                    canvas.drawLine(12, 19.8f, 12, 22, stroke);
+                    canvas.drawLine(2, 12, 4.2f, 12, stroke);
+                    canvas.drawLine(19.8f, 12, 22, 12, stroke);
+                    break;
+                case WALLET:
+                    canvas.drawRoundRect(3, 5.5f, 21, 18.5f, 3, 3, stroke);
+                    canvas.drawLine(3, 9.5f, 21, 9.5f, stroke);
+                    canvas.drawCircle(16.5f, 14, 1.2f, stroke);
+                    break;
+                case INVITE:
+                    canvas.drawCircle(9.5f, 8.5f, 3.2f, stroke);
+                    canvas.drawArc(3.5f, 13.5f, 15.5f, 22.5f, 180, 180, false, stroke);
+                    canvas.drawLine(18.5f, 8.5f, 18.5f, 14.5f, stroke);
+                    canvas.drawLine(15.5f, 11.5f, 21.5f, 11.5f, stroke);
                     break;
             }
             canvas.restore();

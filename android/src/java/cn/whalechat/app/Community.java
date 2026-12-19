@@ -38,8 +38,11 @@ import java.util.function.Supplier;
 import static cn.whalechat.community.MainActivity.BG;
 import static cn.whalechat.community.MainActivity.BLUE;
 import static cn.whalechat.community.MainActivity.CYAN;
+import static cn.whalechat.community.MainActivity.GLASS;
 import static cn.whalechat.community.MainActivity.INK;
+import static cn.whalechat.community.MainActivity.INPUT_BG;
 import static cn.whalechat.community.MainActivity.LINE;
+import static cn.whalechat.community.MainActivity.LINE_STRONG;
 import static cn.whalechat.community.MainActivity.NAVY;
 import static cn.whalechat.community.MainActivity.PALE;
 import static cn.whalechat.community.MainActivity.SUB;
@@ -85,9 +88,11 @@ final class Community {
     private Sheet sheet(String title) {
         Sheet sheet = new Sheet();
         ScrollView scroll = new ScrollView(host);
+        scroll.setBackgroundColor(BG);
         sheet.content = new LinearLayout(host);
         sheet.content.setOrientation(LinearLayout.VERTICAL);
-        sheet.content.setPadding(dp(20), dp(10), dp(20), dp(12));
+        sheet.content.setBackgroundColor(BG);
+        sheet.content.setPadding(dp(18), dp(12), dp(18), dp(14));
         scroll.addView(sheet.content);
         sheet.dialog = new AlertDialog.Builder(host).setTitle(title).setView(scroll)
                 .setNegativeButton("关闭", null).create();
@@ -96,30 +101,31 @@ final class Community {
     private void label(Sheet sheet, String text) {
         TextView label = new TextView(host);
         label.setText(text);
-        label.setTextSize(15);
-        label.setPadding(0, dp(10), 0, dp(3));
+        label.setTextColor(NAVY);
+        label.setTextSize(14);
+        label.setPadding(0, dp(10), 0, dp(4));
         sheet.content.addView(label);
     }
     private EditText field(Sheet sheet, String name, String text, int inputType) {
         label(sheet, name);
-        EditText element = new EditText(host);
-        element.setInputType(inputType);
+        EditText element = host.field("", inputType);
         element.setText(text);
-        sheet.content.addView(element);
+        sheet.content.addView(element, new LinearLayout.LayoutParams(-1, -2));
         return element;
     }
     private CheckBox toggle(Sheet sheet, String name, boolean checked) {
         CheckBox box = new CheckBox(host);
         box.setText(name);
+        box.setTextColor(INK);
         box.setChecked(checked);
         sheet.content.addView(box);
         return box;
     }
     private void button(Sheet sheet, String title, Runnable action) {
-        Button button = new Button(host);
-        button.setText(title);
-        button.setOnClickListener(view -> action.run());
-        sheet.content.addView(button, new LinearLayout.LayoutParams(-1, -2));
+        Button button = settingsButton(title, false, action);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        sheet.content.addView(button, params);
     }
     static void pick(MainActivity host, String type, int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -130,23 +136,23 @@ final class Community {
 
     void settings() {
         async(() -> {
-            JSONObject data = getCommunityFeature(WHALES + "/me", "养鱼设置");
+            JSONObject data = getCommunityFeature(WHALES + "/me", "鲸鱼与模型");
             ui(() -> showSettings(data));
         });
     }
 
     private LinearLayout settingsCard(Sheet sheet, String title, TextView status) {
         LinearLayout card = host.column();
-        card.setBackground(host.surface(WHITE, 16, LINE));
-        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(host.glassCard(16));
+        card.setPadding(dp(15), dp(15), dp(15), dp(15));
         LinearLayout.LayoutParams cardSize = new LinearLayout.LayoutParams(-1, -2);
         cardSize.topMargin = dp(12);
         sheet.content.addView(card, cardSize);
         LinearLayout header = host.row();
-        header.addView(host.label(title, 19, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(host.label(title, 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
         if (status != null) {
-            status.setPadding(dp(8), dp(4), dp(8), dp(4));
-            status.setBackground(host.surface(PALE, 8, Color.TRANSPARENT));
+            status.setPadding(dp(9), dp(4), dp(9), dp(4));
+            status.setBackground(host.surface(0x3322607A, 9, 0x5564DFD1));
             header.addView(status);
         }
         card.addView(header);
@@ -154,7 +160,7 @@ final class Community {
     }
 
     private void settingsLabel(LinearLayout card, String title, View input) {
-        TextView label = host.label(title, 13, NAVY, true);
+        TextView label = host.label(title, 12, NAVY, true);
         label.setPadding(0, dp(12), 0, dp(6));
         input.setId(View.generateViewId());
         label.setLabelFor(input.getId());
@@ -170,7 +176,7 @@ final class Community {
             input.setGravity(Gravity.TOP | Gravity.START);
         }
         input.setText(value);
-        input.setBackground(host.surface(BG, 10, LINE));
+        input.setBackground(host.surface(INPUT_BG, 11, LINE));
         settingsLabel(card, title, input);
         card.addView(input, new LinearLayout.LayoutParams(-1, -2));
         return input;
@@ -181,10 +187,12 @@ final class Community {
         button.setText(title);
         button.setAllCaps(false);
         button.setMinWidth(0);
-        button.setMinHeight(dp(48));
-        button.setPadding(dp(9), dp(8), dp(9), dp(8));
-        button.setTextColor(primary ? WHITE : NAVY);
-        host.pressBackground(button, primary ? BLUE : PALE, 10, Color.TRANSPARENT);
+        button.setMinHeight(dp(46));
+        button.setPadding(dp(11), dp(8), dp(11), dp(8));
+        button.setStateListAnimator(null);
+        button.setTextColor(primary ? WHITE : INK);
+        if (primary) host.pressPrimary(button, 12);
+        else host.pressBackground(button, PALE, 12, LINE);
         button.setOnClickListener(view -> action.run());
         return button;
     }
@@ -211,31 +219,35 @@ final class Community {
         sheet.content.setBackgroundColor(BG);
         sheet.content.setPadding(dp(12), dp(12), dp(12), dp(12));
         LinearLayout banner = host.row();
-        banner.setPadding(dp(14), dp(10), dp(14), dp(10));
-        banner.setBackground(host.gradient(14, NAVY, CYAN));
+        banner.setPadding(dp(16), dp(12), dp(16), dp(12));
+        android.graphics.drawable.GradientDrawable bannerBg = host.gradient(18, 0xD80E224A, 0xD8174A7A, 0xD81C7A96);
+        bannerBg.setStroke(dp(1), 0x5598DCFF);
+        banner.setBackground(bannerBg);
         ImageView icon = new ImageView(host);
         icon.setImageResource(R.drawable.whale_icon);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(dp(38), dp(38));
         iconSize.setMarginEnd(dp(10));
         banner.addView(icon, iconSize);
-        banner.addView(host.label("养鱼设置", 23, WHITE, true));
+        banner.addView(host.label("鲸鱼与模型", 22, WHITE, true));
         sheet.content.addView(banner);
         settingsActions(sheet.content, settingsButton("私聊设置", false, this::privateBehavior),
                 settingsButton("群聊设置", false, () -> behavior(false)));
-        sheet.content.addView(settingsButton("表情包管理", false, () -> stickers(false)));
+        LinearLayout.LayoutParams stickerBtnSize = new LinearLayout.LayoutParams(-1, -2);
+        stickerBtnSize.topMargin = dp(8);
+        sheet.content.addView(settingsButton("表情包管理", false, () -> stickers(false)), stickerBtnSize);
         JSONObject whale = data.optJSONObject("whale");
         JSONObject current = data.optJSONObject("connection");
-        LinearLayout profile = settingsCard(sheet, "鲸鱼资料", null);
-        EditText name = settingsInput(profile, "鲸鱼名", whale == null ? "" : whale.optString("name"), InputType.TYPE_CLASS_TEXT);
+        LinearLayout profile = settingsCard(sheet, "角色资料", null);
+        EditText name = settingsInput(profile, "角色名称", whale == null ? "" : whale.optString("name"), InputType.TYPE_CLASS_TEXT);
         EditText persona = settingsInput(profile, "角色设定", whale == null ? "" : whale.optString("persona"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         final String[] avatar = {null};
-        Button chooseAvatar = settingsButton("选择鲸鱼头像", false, () -> host.chooseWhaleAvatar(value -> {
+        Button chooseAvatar = settingsButton("更换头像", false, () -> host.chooseWhaleAvatar(value -> {
             avatar[0] = value;
-            notice("已选头像，保存鲸鱼后生效。");
+            notice("已选择头像，点击「保存资料」后生效。");
         }));
-        Button saveWhale = settingsButton("保存鲸鱼", true, () -> {
+        Button saveWhale = settingsButton("保存资料", true, () -> {
             String nameValue = name.getText().toString();
             String personaValue = persona.getText().toString();
             String avatarValue = avatar[0];
@@ -245,13 +257,13 @@ final class Community {
                 api.json("PUT", WHALES + "/me", changes);
                 ui(() -> {
                     if (avatar[0] == avatarValue) avatar[0] = null;
-                    notice("鲸鱼资料已保存。");
+                    notice("角色资料已保存。");
                 });
             });
         });
         settingsActions(profile, chooseAvatar, saveWhale);
 
-        TextView status = host.label(current == null ? "待配置" : "已配置", 12, NAVY, true);
+        TextView status = host.label(current == null ? "待配置" : "已配置", 12, current == null ? 0xFFFFE0A3 : CYAN, true);
         LinearLayout connection = settingsCard(sheet, "模型连接", status);
         JSONArray endpoints = data.optJSONArray("endpoints");
         int presetCount = endpoints == null ? 0 : endpoints.length();
@@ -270,6 +282,8 @@ final class Community {
         if (selection < 0) selection = savedCustom ? customIndex : 0;
         Spinner provider = new Spinner(host);
         provider.setMinimumHeight(dp(46));
+        provider.setBackground(host.surface(INPUT_BG, 11, LINE));
+        provider.setPadding(dp(8), 0, dp(8), 0);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(host, android.R.layout.simple_spinner_item, services);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         provider.setAdapter(adapter);
@@ -346,15 +360,19 @@ final class Community {
         Spinner style = new Spinner(host), amount = new Spinner(host);
         if (supportsStyle) {
             LinearLayout chat = settingsCard(sheet, "聊天风格", null);
+            style.setBackground(host.surface(INPUT_BG, 11, LINE));
+            style.setPadding(dp(8), 0, dp(8), 0);
+            amount.setBackground(host.surface(INPUT_BG, 11, LINE));
+            amount.setPadding(dp(8), 0, dp(8), 0);
             style.setAdapter(new ArrayAdapter<>(host, android.R.layout.simple_spinner_dropdown_item,
-                    new String[]{"自然发挥", "偏活泼话痨", "由角色性格决定"}));
+                    new String[]{"自然交流", "活泼爱聊", "贴合角色设定"}));
             for (int i = 0; i < styles.length; i++) if (styles[i].equals(options.optString("replyStyle"))) style.setSelection(i);
             amount.setAdapter(new ArrayAdapter<>(host, android.R.layout.simple_spinner_dropdown_item,
                     new String[]{"简短", "适中", "健谈"}));
             amount.setSelection(options.optInt("talkLevel", 1));
             settingsLabel(chat, "回复风格", style);
             chat.addView(style, new LinearLayout.LayoutParams(-1, dp(48)));
-            settingsLabel(chat, "话痨程度", amount);
+            settingsLabel(chat, "回复篇幅", amount);
             chat.addView(amount, new LinearLayout.LayoutParams(-1, dp(48)));
             behaviorNumber(chat, numbers, options, "minBubbles", "每轮最少气泡（1～5）");
             behaviorNumber(chat, numbers, options, "maxBubbles", "每轮最多气泡（1～5）");
@@ -383,17 +401,17 @@ final class Community {
         EditText keywords = settingsInput(wake, "唤醒关键词（用逗号或换行分隔）", String.join("，", words),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
 
-        LinearLayout talking = settingsCard(sheet, "主动冒泡与接话", null);
-        behaviorCheck(talking, checks, options, "proactive", "会话安静时主动冒泡");
-        behaviorNumber(talking, numbers, options, "quietSeconds", "安静阈值（秒）");
-        behaviorNumber(talking, numbers, options, "proactiveProbability", "冒泡触发概率（%）");
+        LinearLayout talking = settingsCard(sheet, "主动发言与接话", null);
+        behaviorCheck(talking, checks, options, "proactive", "冷场时主动发消息");
+        behaviorNumber(talking, numbers, options, "quietSeconds", "静默等待时长（秒）");
+        behaviorNumber(talking, numbers, options, "proactiveProbability", "主动发言概率（%）");
         behaviorNumber(talking, numbers, options, "replyProbability", "普通消息接话概率（%）");
-        if (privateChat) talking.addView(host.label(supportsStyle ? "100% 会接住每轮私聊。超限后排队，多条气泡只算一轮。上限为 0 时暂停回复。" : "旧服务端仍按潜水和唤醒规则处理消息。", 12, SUB, false));
+        if (privateChat) talking.addView(host.label(supportsStyle ? "100% 会回复每轮私聊；超过每分钟上限时自动排队，上限填 0 可暂停回复。" : "旧服务端仍按潜水和唤醒规则处理消息。", 12, SUB, false));
 
-        LinearLayout identity = settingsCard(sheet, "主人识别与称呼", null);
-        EditText email = settingsInput(identity, "主人账号邮箱", options.optString("ownerEmail"),
+        LinearLayout identity = settingsCard(sheet, "称呼与身份识别", null);
+        EditText email = settingsInput(identity, "你的登录邮箱", options.optString("ownerEmail"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText title = settingsInput(identity, "对主人的称呼", options.optString("ownerTitle"), InputType.TYPE_CLASS_TEXT);
+        EditText title = settingsInput(identity, "希望它怎么称呼你", options.optString("ownerTitle"), InputType.TYPE_CLASS_TEXT);
         LinearLayout media = settingsCard(sheet, "表情包", null);
         behaviorCheck(media, checks, options, "autoSaveStickers", "自动收藏和标注表情包");
         behaviorCheck(media, checks, options, "autoSendStickers", "在合适的话题中发送收藏的表情包");
@@ -444,6 +462,7 @@ final class Community {
     private void behaviorCheck(LinearLayout card, Map<String, CheckBox> inputs, JSONObject saved, String key, String caption) {
         CheckBox input = new CheckBox(host);
         input.setText(caption);
+        input.setTextColor(INK);
         input.setChecked(saved.optBoolean(key));
         card.addView(input);
         inputs.put(key, input);
@@ -465,7 +484,7 @@ final class Community {
 
     private void appendStickers(Sheet sheet, JSONObject page, String endpoint) {
         JSONArray entries = page.optJSONArray("stickers");
-        if (entries == null || entries.length() == 0) label(sheet, "鲸鲸还没有收藏表情包。");
+        if (entries == null || entries.length() == 0) label(sheet, "还没有收藏的表情包。");
         for (int i = 0; entries != null && i < entries.length(); i++) {
             JSONObject item = entries.optJSONObject(i);
             if (item == null) continue;
@@ -521,13 +540,13 @@ final class Community {
 
     void spending() {
         async(() -> {
-            JSONObject report = getCommunityFeature(WHALES + "/spending", "鲸鲸花费");
+            JSONObject report = getCommunityFeature(WHALES + "/spending", "用量与花费");
             ui(() -> showSpending(report));
         });
     }
 
     private void showSpending(JSONObject report) {
-        Sheet sheet = sheet("鲸鲸花费");
+        Sheet sheet = sheet("用量与花费");
         sheet.content.setBackgroundColor(BG);
         label(sheet, "按模型返回的用量估算，包含聊天、主动回复和连接测试。今日按北京时间划分。");
         if (!report.isNull("usdToCny"))
@@ -561,7 +580,7 @@ final class Community {
             }
         }
         long calls = usage.optLong("calls");
-        card.addView(host.label(amounts.isEmpty() ? (calls == 0 ? "尚无调用记录" : "尚无可估算金额") : String.join(" / ", amounts), 19, BLUE, true));
+        card.addView(host.label(amounts.isEmpty() ? (calls == 0 ? "尚无调用记录" : "尚无可估算金额") : String.join(" / ", amounts), 20, CYAN, true));
         card.addView(host.label(String.format(Locale.CHINA, "%,d 次调用 · 输入 %,d（缓存 %,d）· 输出 %,d", calls,
                 usage.optLong("input"), usage.optLong("cached"), usage.optLong("output")), 12, INK, false));
         if (usage.optLong("unpriced") > 0 || usage.optLong("missingUsage") > 0)
@@ -575,6 +594,9 @@ final class Community {
         label(sheet, report.optString("currentModel") + (rates == null ? " · 未配置单价" :
                 " · " + ("standard".equals(rates.optString("source")) ? "使用官方高峰单价估算" : "使用自定义单价估算")));
         Spinner currency = new Spinner(host);
+        currency.setMinimumHeight(dp(46));
+        currency.setBackground(host.surface(INPUT_BG, 11, LINE));
+        currency.setPadding(dp(8), 0, dp(8), 0);
         ArrayAdapter<String> currencies = new ArrayAdapter<>(host, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"人民币（CNY）", "美元（USD）"});
         currency.setAdapter(currencies);
@@ -669,10 +691,14 @@ final class Community {
             card.addView(fetch, new LinearLayout.LayoutParams(-2, -2));
             picker = new Spinner(host);
             picker.setMinimumHeight(dp(46));
+            picker.setBackground(host.surface(INPUT_BG, 11, LINE));
+            picker.setPadding(dp(8), 0, dp(8), 0);
             settingsLabel(card, "选择模型", picker);
             card.addView(picker, new LinearLayout.LayoutParams(-1, -2));
             effort = new Spinner(host);
             effort.setMinimumHeight(dp(46));
+            effort.setBackground(host.surface(INPUT_BG, 11, LINE));
+            effort.setPadding(dp(8), 0, dp(8), 0);
             ReasoningEffort[] efforts = ReasoningEffort.values();
             ArrayAdapter<ReasoningEffort> effortAdapter = new ArrayAdapter<>(host, android.R.layout.simple_spinner_item, efforts);
             effortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -842,17 +868,27 @@ final class Community {
 
     void invitations() {
         async(() -> {
-            JSONArray invites = getCommunityFeature(WHALES + "/invitations", "鲸鱼邀请").getJSONArray("invitations");
+            JSONArray invites = getCommunityFeature(WHALES + "/invitations", "鲸鱼进群").getJSONArray("invitations");
             ui(() -> {
-                Sheet sheet = sheet("鲸鱼邀请");
-                if (invites.length() == 0) label(sheet, "没有待处理的邀请。");
+                Sheet sheet = sheet("鲸鱼进群");
+                if (invites.length() == 0) label(sheet, "目前没有待处理的进群邀请或申请。");
                 for (int i = 0; i < invites.length(); i++) {
                     JSONObject item = invites.optJSONObject(i);
                     String url = WHALES + "/invitations/" + item.optLong("id");
                     boolean respond = item.optInt("canRespond") == 1;
-                    label(sheet, item.optString("whaleName") + " → " + item.optString("groupName"));
-                    if (respond) button(sheet, "同意加入", () -> after(sheet, () -> post(url + "/accept"), this::invitations));
-                    button(sheet, respond ? "拒绝" : "撤回邀请", () -> after(sheet, () -> post(url + "/decline"), this::invitations));
+                    LinearLayout card = settingsCard(sheet, item.optString("whaleName") + " → " + item.optString("groupName"), null);
+                    Button decline = settingsButton(respond ? "拒绝" : "撤回邀请", false,
+                            () -> after(sheet, () -> post(url + "/decline"), this::invitations));
+                    decline.setTextColor(0xFFFFB0BE);
+                    if (respond) {
+                        Button accept = settingsButton("同意加入", true,
+                                () -> after(sheet, () -> post(url + "/accept"), this::invitations));
+                        settingsActions(card, decline, accept);
+                    } else {
+                        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                        params.topMargin = dp(10);
+                        card.addView(decline, params);
+                    }
                 }
                 sheet.dialog.show();
             });
@@ -884,15 +920,26 @@ final class Community {
             joined.add(id);
             String name = whale.optString("name");
             boolean owned = whale.optBoolean("owned");
-            label(sheet, name + " · #" + id);
-            button(sheet, "@" + name, () -> {
+            LinearLayout card = settingsCard(sheet, name + " · #" + id, null);
+            Button mention = settingsButton("@" + name, true, () -> {
                 sheet.dialog.dismiss();
                 if (composer != null) composer.getText().insert(Math.max(0, composer.getSelectionStart()), " @" + id + " ");
             });
-            button(sheet, "看看小窝", () -> { sheet.dialog.dismiss(); openNest(id, groupId, owned); });
-            if (owned) button(sheet, "设置唤醒", () -> wake(endpoint + "/" + id + "/wake", whale.optJSONObject("wake")));
-            if (owned || owner) button(sheet, "从群里移除 " + name, () ->
-                    after(sheet, () -> api.json("DELETE", endpoint + "/" + id, null), () -> group(groupId)));
+            Button nest = settingsButton("看看小窝", false, () -> { sheet.dialog.dismiss(); openNest(id, groupId, owned); });
+            settingsActions(card, nest, mention);
+            if (owned) {
+                LinearLayout.LayoutParams wakeSlot = new LinearLayout.LayoutParams(-1, -2);
+                wakeSlot.topMargin = dp(8);
+                card.addView(settingsButton("设置唤醒", false, () -> wake(endpoint + "/" + id + "/wake", whale.optJSONObject("wake"))), wakeSlot);
+            }
+            if (owned || owner) {
+                Button remove = settingsButton("从群里移除 " + name, false, () ->
+                        after(sheet, () -> api.json("DELETE", endpoint + "/" + id, null), () -> group(groupId)));
+                remove.setTextColor(0xFFFFB0BE);
+                LinearLayout.LayoutParams removeSlot = new LinearLayout.LayoutParams(-1, -2);
+                removeSlot.topMargin = dp(8);
+                card.addView(remove, removeSlot);
+            }
         }
         if (owner) {
             for (int i = 0; available != null && i < available.length(); i++) {

@@ -6,13 +6,17 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -22,19 +26,33 @@ namespace WhaleChat
     {
         private enum AuthMode { Login, Register, RegisterVerify, Reset, ResetVerify }
 
-        private static readonly Brush Ink = Paint("#102A43");
-        private static readonly Brush Navy = Paint("#153A5B");
-        private static readonly Brush Muted = Paint("#627D98");
-        private static readonly Brush Blue = Paint("#1976D2");
-        private static readonly Brush Cyan = Paint("#29A3A3");
-        private static readonly Brush Sea = Paint("#EAF4FB");
-        private static readonly Brush Back = Paint("#F3F8FC");
-        private static readonly Brush Line = Paint("#D8E7F3");
-        private static readonly Brush Alert = Paint("#B23A48");
-        private static readonly Brush Success = Paint("#21866A");
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private static readonly Brush Ink = Paint("#F2F8FF");
+        private static readonly Brush Navy = Paint("#CFE6FB");
+        private static readonly Brush Muted = Paint("#84A2C6");
+        private static readonly Brush Blue = Paint("#2E99E6");
+        private static readonly Brush Cyan = Paint("#6EEBE0");
+        private static readonly Brush Sea = Paint("#66233B66");
+        private static readonly Brush Back = Paint("#091124");
+        private static readonly Brush Surface = Paint("#A812203E");
+        private static readonly Brush SurfaceElevated = Paint("#88101C38");
+        private static readonly Brush InputFill = Paint("#B80C1730");
+        private static readonly Brush Line = Paint("#2E94CEFF");
+        private static readonly Brush LineStrong = Paint("#5E9ED8FF");
+        private static readonly Brush Alert = Paint("#FF8296");
+        private static readonly Brush Success = Paint("#52E8BD");
         private static readonly Brush White = Brushes.White;
+        private static readonly Brush PrimaryGradient = MakeTriGradient("#2572E8", "#20A4DB", "#2AC4C8", 18);
+        private static readonly Brush PrimaryHoverGradient = MakeTriGradient("#3382F5", "#2BB5EB", "#38D6D8", 18);
+        private static readonly Brush BubbleMineGradient = MakeTriGradient("#246FE3", "#1F9FD8", "#26BFC6", 20);
+        private static readonly Brush BubbleOtherGlass = MakeGradient("#B0223864", "#A4192C50", 135);
+        private static readonly Brush SidebarGlass = MakeGradient("#AA0B152E", "#A0101E3F", 160);
+        private static readonly Brush HeroGradient = MakeTriGradient("#0E224A", "#174A7A", "#1C7A96", 32);
 
         private readonly Grid content = new Grid();
+        private ContentControl headerAvatarHost;
         private readonly DispatcherTimer polling = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         private readonly Dictionary<long, Message> messages = new Dictionary<long, Message>();
         private readonly List<GroupInfo> groupItems = new List<GroupInfo>();
@@ -44,6 +62,7 @@ namespace WhaleChat
         private Account account;
         private GroupInfo currentGroup;
         private TextBlock connection;
+        private Border connectionDot;
         private bool replyFeatures;
         private DateTime nextTypingHint;
         private async void SignalTyping()
@@ -60,6 +79,11 @@ namespace WhaleChat
             bool busy = !String.IsNullOrEmpty(status) && status.EndsWith("…", StringComparison.Ordinal);
             polling.Interval = TimeSpan.FromMilliseconds(busy ? 500 : replyFeatures && IsActive ? 850 : 2500);
             connection.Text = catchup ? "正在同步消息…" : String.IsNullOrEmpty(status) ? "已连接 · 刚刚同步" : status;
+            if (connectionDot != null)
+            {
+                connectionDot.Background = !String.IsNullOrEmpty(status) && status.Contains("失败")
+                    ? Alert : busy || catchup ? Cyan : Success;
+            }
         }
         private TextBlock currentTitle;
         private TextBlock currentSubtitle;
@@ -94,12 +118,16 @@ namespace WhaleChat
             MinWidth = 760;
             MinHeight = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = Back;
+            ApplyWindowTheme(this);
             FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
             FontSize = 14;
             Icon = Asset("icon.png");
             UseLayoutRounding = true;
-            Content = content;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+            var root = new Grid();
+            root.Children.Add(BuildAuroraBackdrop());
+            root.Children.Add(content);
+            Content = root;
             polling.Tick += async (s, args) => await PollAsync();
             voiceTimer.Tick += (s, args) => TickVoiceRecording();
             PreviewKeyDown += (s, args) =>
@@ -184,11 +212,20 @@ namespace WhaleChat
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            center.Children.Add(BrandMark(54));
-            var text = Label("正在连接" + Program.AppName + "…", 17, Navy, true, new Thickness(0, 16, 0, 0));
+            var brand = BrandMark(54);
+            brand.HorizontalAlignment = HorizontalAlignment.Center;
+            center.Children.Add(brand);
+            var text = Label("正在连接" + Program.AppName + "…", 17, Ink, true, new Thickness(0, 18, 0, 0));
             text.HorizontalAlignment = HorizontalAlignment.Center;
             center.Children.Add(text);
-            content.Children.Add(center);
+            var sub = Label("正在确认账号与服务器状态", 12, Muted, false, new Thickness(0, 6, 0, 0));
+            sub.HorizontalAlignment = HorizontalAlignment.Center;
+            center.Children.Add(sub);
+            var glass = Card(center, Surface, Line, 24, new Thickness(44, 34, 44, 34));
+            glass.HorizontalAlignment = HorizontalAlignment.Center;
+            glass.VerticalAlignment = VerticalAlignment.Center;
+            glass.Effect = GlassShadow();
+            content.Children.Add(glass);
         }
 
         private void ShowAuth(AuthMode mode, AuthStatus status, string origin, string notice, string emailValue)
@@ -203,52 +240,70 @@ namespace WhaleChat
             content.Children.Clear();
             var stage = new Grid { Margin = new Thickness(28) };
             stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Star) });
+            stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
             stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Star) });
             content.Children.Add(stage);
 
             var scene = new Grid();
-            scene.Children.Add(new Border
+            var sceneBg = new Border
             {
-                Background = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#0D3150"),
-                    (Color)ColorConverter.ConvertFromString("#167D97"), 18),
-                CornerRadius = new CornerRadius(28)
-            });
-            var art = new Image { Source = Asset("whale.jpg"), Stretch = Stretch.UniformToFill, Opacity = 0.88, ClipToBounds = true };
+                Background = HeroGradient,
+                BorderBrush = LineStrong,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(26),
+                Effect = GlassShadow()
+            };
+            scene.Children.Add(sceneBg);
             var artFrame = new Border
             {
-                CornerRadius = new CornerRadius(22), Margin = new Thickness(24, 104, 24, 118), Clip = new RectangleGeometry(new Rect(0, 0, 1, 1)),
-                Child = art
+                CornerRadius = new CornerRadius(20),
+                Margin = new Thickness(26, 114, 26, 108),
+                BorderBrush = Paint("#55A8E8FF"),
+                BorderThickness = new Thickness(1),
+                Background = new ImageBrush(Asset("whale.jpg")) { Stretch = Stretch.UniformToFill, Opacity = 0.92 }
             };
+            var artVeil = new Border
+            {
+                CornerRadius = new CornerRadius(19),
+                Background = MakeGradient("#1A081A2E", "#8808182C", 90)
+            };
+            artFrame.Child = artVeil;
             scene.Children.Add(artFrame);
-            var slogan = new StackPanel { Margin = new Thickness(42, 38, 42, 0), VerticalAlignment = VerticalAlignment.Top };
-            slogan.Children.Add(Label(Program.AppName, 31, White, true));
-            slogan.Children.Add(Label("在同一个地方，继续我们的聊天。", 15, Paint("#D9F4FF"), false, new Thickness(0, 6, 0, 0)));
+            var slogan = new StackPanel { Margin = new Thickness(34, 30, 34, 0), VerticalAlignment = VerticalAlignment.Top };
+            slogan.Children.Add(BrandMark(40));
+            slogan.Children.Add(Label("在静谧深海，继续我们的聊天。", 14, Paint("#C8EEFA"), false, new Thickness(2, 8, 0, 0)));
             scene.Children.Add(slogan);
             var privacy = new Border
             {
-                Margin = new Thickness(40, 0, 40, 38), Padding = new Thickness(18, 13, 18, 13),
-                CornerRadius = new CornerRadius(16), Background = Paint("#B30B2D47"), VerticalAlignment = VerticalAlignment.Bottom,
-                Child = Label("连接自建服务器，和朋友一起养鱼。", 12, Paint("#EAF9FF"))
+                Margin = new Thickness(26, 0, 26, 26), Padding = new Thickness(16, 12, 16, 12),
+                CornerRadius = new CornerRadius(14), Background = Paint("#880A1D33"),
+                BorderBrush = Line, BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Child = Label("连接自建服务器，与自己的小鲸鱼和朋友自在聊天。", 12, Paint("#DCF6FF"))
             };
             scene.Children.Add(privacy);
             stage.Children.Add(scene);
 
             var form = new StackPanel
             {
-                MaxWidth = 410, Margin = new Thickness(22, 12, 22, 12)
+                MaxWidth = 420, Margin = new Thickness(8, 6, 8, 6)
             };
             var formScroll = new ScrollViewer { Content = form, VerticalContentAlignment = VerticalAlignment.Center,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            Grid.SetColumn(formScroll, 1);
-            stage.Children.Add(formScroll);
+            var formCard = Card(formScroll, Surface, Line, 26, new Thickness(30, 24, 30, 24));
+            formCard.Effect = GlassShadow();
+            Grid.SetColumn(formCard, 2);
+            stage.Children.Add(formCard);
 
             string title;
             string subtitle;
             switch (mode)
             {
                 case AuthMode.Register:
-                    title = status.bootstrapRequired ? "初始化自建服务器" : "加入" + Program.AppName;
-                    subtitle = "使用邮箱和密码注册。创建首个账号时需要实例初始化密钥。";
+                    title = status.bootstrapRequired ? "初始化管理员账号" : "加入" + Program.AppName;
+                    subtitle = status.bootstrapRequired
+                        ? "使用邮箱和密码创建首个管理员账号，需要填写实例初始化密钥。"
+                        : "使用邮箱和密码在当前服务器注册新账号。";
                     break;
                 case AuthMode.RegisterVerify:
                     title = "验证注册邮箱";
@@ -307,8 +362,8 @@ namespace WhaleChat
                 form.Children.Add(Field("显示名称", displayName));
                 if (mode == AuthMode.Register)
                 {
-                    bootstrap = PasswordInput("现有初始化密钥");
-                    form.Children.Add(Field("实例初始化密钥（首次注册时填写）", bootstrap));
+                    bootstrap = PasswordInput("填写管理员初始化密钥");
+                    form.Children.Add(Field("管理员初始化密钥（首次部署必填，普通注册可留空）", bootstrap));
                 }
             }
 
@@ -592,14 +647,14 @@ namespace WhaleChat
             content.Children.Clear();
             profileDrawer = null;
             messages.Clear();
-            var shell = new Grid { Margin = new Thickness(18) };
-            shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(278) });
+            var shell = new Grid();
+            shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(268) });
             shell.ColumnDefinitions.Add(new ColumnDefinition());
             content.Children.Add(shell);
 
             var aside = BuildSidebar();
             shell.Children.Add(aside);
-            var main = new Grid { Margin = new Thickness(16, 0, 0, 0) };
+            var main = new Grid();
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition());
             main.Children.Add(BuildHeader());
@@ -616,20 +671,23 @@ namespace WhaleChat
             side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             side.RowDefinitions.Add(new RowDefinition());
             side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var top = new StackPanel();
-            accountAvatarHost = new ContentControl { HorizontalAlignment = HorizontalAlignment.Left };
-            top.Children.Add(accountAvatarHost);
+
+            var profileRow = new DockPanel { LastChildFill = true, Margin = new Thickness(4, 4, 4, 16) };
+            accountAvatarHost = new ContentControl { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+            profileRow.Children.Add(accountAvatarHost);
             UpdateAccountAvatar();
-            accountName = Label(account == null ? "鲸鲸" : account.displayName, 19, White, true, new Thickness(0, 10, 0, 1));
-            top.Children.Add(accountName);
-            top.Children.Add(Label(account == null ? "" : account.email, 11, Paint("#A8C7DB")));
-            side.Children.Add(top);
+            var profileText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            accountName = Label(account == null ? Program.AppName : account.displayName, 16, White, true, new Thickness(0, 0, 0, 2));
+            profileText.Children.Add(accountName);
+            profileText.Children.Add(Label(account == null ? "" : account.email, 11, Muted));
+            profileRow.Children.Add(profileText);
+            side.Children.Add(profileRow);
 
             var scroll = new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Margin = new Thickness(0, 20, 0, 12)
+                Margin = new Thickness(0, 4, 0, 12)
             };
             var lists = new StackPanel();
             groupList = new StackPanel();
@@ -642,64 +700,89 @@ namespace WhaleChat
             side.Children.Add(scroll);
 
             var bottom = new StackPanel();
-            var nestButton = MakeButton("我的小窝", false);
-            nestButton.Margin = new Thickness(0, 0, 0, 8);
+            var divider = new Border { Height = 1, Background = Paint("#2294CEFF"), Margin = new Thickness(6, 0, 6, 12) };
+            bottom.Children.Add(divider);
+            var nestButton = SidebarHeroButton("\uE80F", "我的小窝");
+            nestButton.Margin = new Thickness(0, 0, 0, 10);
             nestButton.Click += async (s, args) => await OpenOwnNestAsync();
             bottom.Children.Add(nestButton);
-            var settings = MakeButton("养鱼设置", false);
-            settings.Margin = new Thickness(0, 0, 0, 8);
+            var settings = SidebarNavButton("\uE713", "鲸鱼与模型", false);
             settings.Click += async (s, args) => await ShowWhaleSettingsAsync();
             bottom.Children.Add(settings);
-            var whaleSpending = MakeButton("鲸鲸花费", false);
-            whaleSpending.Margin = new Thickness(0, 0, 0, 8);
+            var whaleSpending = SidebarNavButton("\uE8C7", "用量与花费", false);
             whaleSpending.Click += async (s, args) => await ShowWhaleSpendingAsync();
             bottom.Children.Add(whaleSpending);
-            var whaleInvites = MakeButton("鲸鱼邀请", false);
-            whaleInvites.Margin = new Thickness(0, 0, 0, 8);
+            var whaleInvites = SidebarNavButton("\uE716", "鲸鱼进群", false);
             whaleInvites.Click += async (s, args) => await ShowWhaleInvitationsAsync();
             bottom.Children.Add(whaleInvites);
-            var logoutButton = MakeButton("退出登录", false);
-            logoutButton.Background = Paint("#284D68");
-            logoutButton.Foreground = White;
+            var logoutButton = SidebarNavButton("\uE7E8", "退出登录", true);
+            logoutButton.Margin = new Thickness(0, 6, 0, 0);
             logoutButton.Click += async (s, args) => await LogoutAsync();
             bottom.Children.Add(logoutButton);
             Grid.SetRow(bottom, 2);
             side.Children.Add(bottom);
             RefreshSidebar();
-            return Card(side, Paint("#113C58"), Paint("#1F5572"), 24, new Thickness(20));
+            return new Border
+            {
+                Background = SidebarGlass,
+                BorderBrush = Paint("#2694CEFF"),
+                BorderThickness = new Thickness(0, 0, 1, 0),
+                Padding = new Thickness(16, 18, 16, 16),
+                Child = side
+            };
         }
 
         private Border BuildHeader()
         {
-            var header = new Grid { Margin = new Thickness(0, 0, 0, 13) };
+            var header = new Grid();
             header.ColumnDefinitions.Add(new ColumnDefinition());
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var info = new StackPanel();
-            currentTitle = Label("鲸鲸", 20, Ink, true);
-            currentSubtitle = Label("选择会话", 12, Muted);
+            var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            headerAvatarHost = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 13, 0) };
+            left.Children.Add(headerAvatarHost);
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            currentTitle = Label(Program.AppName, 18, Ink, true);
+            var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
+            connectionDot = new Border
+            {
+                Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Success,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0)
+            };
+            currentSubtitle = Label("正在加载会话…", 12, Muted);
+            currentSubtitle.VerticalAlignment = VerticalAlignment.Center;
             connection = currentSubtitle;
+            statusRow.Children.Add(connectionDot);
+            statusRow.Children.Add(currentSubtitle);
             info.Children.Add(currentTitle);
-            info.Children.Add(currentSubtitle);
-            header.Children.Add(info);
+            info.Children.Add(statusRow);
+            left.Children.Add(info);
+            header.Children.Add(left);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            privateSettingsButton = MakeButton("私聊设置", false);
+            privateSettingsButton = HeaderPillButton("\uE713", "私聊设置", false);
             privateSettingsButton.Click += async (s, args) => await ShowPrivateBehaviorAsync();
             actions.Children.Add(privateSettingsButton);
-            groupMembersButton = MakeButton("群成员", false);
-            groupMembersButton.Margin = new Thickness(0, 0, 7, 0);
+            groupMembersButton = HeaderPillButton("\uE716", "群成员", false);
+            groupMembersButton.Margin = new Thickness(0, 0, 8, 0);
             groupMembersButton.Click += async (s, args) => await ShowMembersAsync();
             actions.Children.Add(groupMembersButton);
-            groupWhalesButton = MakeButton("群里的鲸鱼", false);
-            groupWhalesButton.Margin = new Thickness(0, 0, 7, 0);
+            groupWhalesButton = HeaderPillButton("\uE77B", "群里的鲸鱼", false);
+            groupWhalesButton.Margin = new Thickness(0, 0, 8, 0);
             groupWhalesButton.Click += async (s, args) => await ShowGroupWhalesAsync();
             actions.Children.Add(groupWhalesButton);
-            groupInviteButton = MakeButton("邀请群友", true);
+            groupInviteButton = HeaderPillButton("\uE8FA", "邀请群友", true);
             groupInviteButton.Click += async (s, args) => await InviteAsync();
             actions.Children.Add(groupInviteButton);
             Grid.SetColumn(actions, 1);
             header.Children.Add(actions);
             UpdateHeader();
-            return Card(header, White, Line, 18, new Thickness(18, 12, 16, 12));
+            return new Border
+            {
+                Background = Paint("#6B0C1732"),
+                BorderBrush = Paint("#2094CEFF"),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(28, 14, 24, 14),
+                Child = header
+            };
         }
 
         private void UpdateHeader(bool preserveStatus = false)
@@ -712,12 +795,14 @@ namespace WhaleChat
             if (currentGroup == null)
             {
                 currentTitle.Text = "我的鲸鱼";
-                if (!preserveStatus) currentSubtitle.Text = "私聊";
+                if (!preserveStatus) currentSubtitle.Text = "专属私聊";
+                if (headerAvatarHost != null) headerAvatarHost.Content = ProfileAvatar(null, "鲸", 38, true);
             }
             else
             {
                 currentTitle.Text = currentGroup.name;
                 if (!preserveStatus) currentSubtitle.Text = currentGroup.memberCount + " 位成员 · " + (currentGroup.isOwner ? "由你创建" : "群聊");
+                if (headerAvatarHost != null) headerAvatarHost.Content = ProfileAvatar(null, currentGroup.name, 38, false);
             }
         }
 
@@ -727,27 +812,26 @@ namespace WhaleChat
             groupList.Children.Clear();
             if (account != null)
             {
-                var privateButton = ConversationButton("我的鲸鱼", "私聊", currentGroup == null);
+                var privateButton = ConversationButton("我的鲸鱼", "专属私聊", currentGroup == null, true);
                 privateButton.Click += async (s, args) => await LoadConversationAsync(null);
                 groupList.Children.Add(privateButton);
             }
             foreach (GroupInfo group in groupItems)
             {
-                var item = ConversationButton(group.name, group.memberCount + " 位成员", currentGroup != null && currentGroup.id == group.id);
+                var item = ConversationButton(group.name, group.memberCount + " 位成员", currentGroup != null && currentGroup.id == group.id, false);
                 item.Click += async (s, args) => await LoadConversationAsync(group);
                 groupList.Children.Add(item);
             }
             if (account != null)
             {
-                var create = MakeButton("＋ 新建群聊", false);
-                create.HorizontalAlignment = HorizontalAlignment.Stretch;
-                create.Margin = new Thickness(0, 9, 0, 0);
+                var create = SidebarNavButton("\uE710", "新建群聊", false, true);
+                create.Margin = new Thickness(0, 6, 0, 0);
                 create.Click += async (s, args) => await CreateGroupAsync();
                 groupList.Children.Add(create);
             }
             else if (groupItems.Count == 0)
             {
-                groupList.Children.Add(Label("还没有加入群聊。接受主人的邀请后会显示在这里。", 12, Paint("#A8C7DB"), false, new Thickness(2, 7, 2, 0)));
+                groupList.Children.Add(Label("还没有加入群聊。新建群聊或接受邀请后会显示在这里。", 12, Muted, false, new Thickness(6, 7, 6, 0)));
             }
 
             invitationList.Children.Clear();
@@ -759,21 +843,58 @@ namespace WhaleChat
             }
         }
 
-        private Button ConversationButton(string title, string subtitle, bool active)
+        private Button ConversationButton(string title, string subtitle, bool active, bool isWhale)
         {
-            var stack = new StackPanel();
-            stack.Children.Add(Label(title, 14, active ? White : Paint("#D8ECF7"), true));
-            stack.Children.Add(Label(subtitle, 11, active ? Paint("#C4F2F1") : Paint("#90B3C9")));
+            var layout = new DockPanel { LastChildFill = true };
+            if (active)
+            {
+                var indicator = new Border
+                {
+                    Width = 3.5, Height = 22, CornerRadius = new CornerRadius(2),
+                    Background = Cyan, Margin = new Thickness(0, 0, 9, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                DockPanel.SetDock(indicator, Dock.Left);
+                layout.Children.Add(indicator);
+            }
+            var miniAvatar = ProfileAvatar(null, title, 34, isWhale);
+            miniAvatar.Margin = new Thickness(0, 0, 10, 0);
+            miniAvatar.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(miniAvatar, Dock.Left);
+            layout.Children.Add(miniAvatar);
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(Label(title, 13.5, active ? White : Paint("#D6E8FA"), true));
+            stack.Children.Add(Label(subtitle, 11, active ? Paint("#A6F4EC") : Muted, false, new Thickness(0, 2, 0, 0)));
+            layout.Children.Add(stack);
             var button = new Button
             {
-                Content = stack,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                Background = active ? Paint("#1B6179") : Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(13, 10, 13, 10),
+                Content = layout,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = active ? (Brush)MakeGradient("#442B92E8", "#346F65F0", 18) : Brushes.Transparent,
+                BorderBrush = active ? Paint("#4888D8FF") : Brushes.Transparent,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(active ? 8 : 10, 9, 10, 9),
                 Margin = new Thickness(0, 0, 0, 5),
                 Cursor = Cursors.Hand
             };
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(HorizontalAlignmentProperty, new TemplateBindingExtension(Button.HorizontalContentAlignmentProperty));
+            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            if (!active)
+            {
+                var over = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+                over.Setters.Add(new Setter(Button.BackgroundProperty, Paint("#1E88C8FF")));
+                template.Triggers.Add(over);
+            }
+            button.Template = template;
             AutomationProperties.SetName(button, title);
             return button;
         }
@@ -781,13 +902,15 @@ namespace WhaleChat
         private FrameworkElement InvitationCard(Invitation invitation)
         {
             var stack = new StackPanel();
-            stack.Children.Add(Label(invitation.groupName, 13, Navy, true));
-            stack.Children.Add(Label("来自 " + invitation.inviterName, 11, Muted));
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
+            stack.Children.Add(Label(invitation.groupName, 13, Ink, true));
+            stack.Children.Add(Label("来自 " + invitation.inviterName, 11, Muted, false, new Thickness(0, 2, 0, 0)));
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
             var accept = MakeButton("加入", true);
-            accept.Padding = new Thickness(10, 5, 10, 5);
+            accept.Padding = new Thickness(12, 5, 12, 5);
+            accept.MinHeight = 30;
             var decline = MakeButton("拒绝", false);
-            decline.Padding = new Thickness(9, 5, 9, 5);
+            decline.Padding = new Thickness(11, 5, 11, 5);
+            decline.MinHeight = 30;
             decline.Margin = new Thickness(6, 0, 0, 0);
             actions.Children.Add(accept);
             actions.Children.Add(decline);
@@ -808,7 +931,9 @@ namespace WhaleChat
                 try { await client.DeclineInvitationAsync(invitation.id); await RefreshGroupsAsync(); }
                 catch (Exception error) { MessageBox.Show(this, Reason(error, "暂时无法拒绝邀请。"), Title); }
             };
-            return Card(stack, Paint("#EEF7F7"), Paint("#C9E5E1"), 12, new Thickness(11));
+            var card = Card(stack, Paint("#441C5162"), Paint("#6664DFD1"), 14, new Thickness(12));
+            card.Margin = new Thickness(0, 0, 0, 8);
+            return card;
         }
 
         private async Task RefreshGroupsAsync()
@@ -892,11 +1017,11 @@ namespace WhaleChat
             var chat = new Grid();
             chat.RowDefinitions.Add(new RowDefinition());
             chat.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            transcript = new StackPanel { Margin = new Thickness(17, 16, 15, 12) };
+            transcript = new StackPanel { Margin = new Thickness(30, 20, 28, 12) };
             timeline = new ScrollViewer
             {
                 Content = transcript,
-                Background = Back,
+                Background = Brushes.Transparent,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Focusable = true
@@ -909,21 +1034,32 @@ namespace WhaleChat
             composerStack.Children.Add(stickerShelf);
             Grid.SetRow(composerStack, 1);
             chat.Children.Add(composerStack);
-            conversationHost.Children.Add(Card(chat, White, Line, 20, new Thickness(0)));
+            conversationHost.Children.Add(chat);
             UpdateComposerActions();
         }
 
         private Border BuildComposer()
         {
             var composer = new StackPanel();
-            var toolbar = new DockPanel { Margin = new Thickness(5, 3, 5, 5), LastChildFill = true };
-            send = MakeButton("发送", true);
-            send.MinWidth = 78;
+            var toolbar = new DockPanel { Margin = new Thickness(8, 2, 8, 6), LastChildFill = true };
+            var sendRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            sendRow.Children.Add(new TextBlock
+            {
+                Text = "\uE724", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13,
+                Foreground = White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 6, 0)
+            });
+            sendRow.Children.Add(Label("发送", 13, White, true));
+            send = MakeButton("发送", true, 18);
+            send.Content = sendRow;
+            send.MinWidth = 88;
+            send.MinHeight = 36;
+            send.Padding = new Thickness(16, 6, 17, 6);
             send.ToolTip = "按 Enter 发送";
+            AutomationProperties.SetName(send, "发送");
             send.Click += async (s, args) => await SendAsync();
             DockPanel.SetDock(send, Dock.Right);
             toolbar.Children.Add(send);
-            var tools = new StackPanel { Orientation = Orientation.Horizontal };
+            var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             stickerTool = ComposerTool("\uE899", "表情");
             stickerTool.Click += async (sender, e) => await ToggleStickerShelfAsync();
             tools.Children.Add(stickerTool);
@@ -945,10 +1081,11 @@ namespace WhaleChat
 
             draft = new RichTextBox(CreateDraftDocument())
             {
-                MinHeight = 54, MaxHeight = 154, AcceptsReturn = true,
+                MinHeight = 46, MaxHeight = 148, AcceptsReturn = true,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Padding = new Thickness(12, 9, 12, 4), BorderThickness = new Thickness(0),
+                Padding = new Thickness(16, 12, 16, 4), BorderThickness = new Thickness(0),
                 Background = Brushes.Transparent, Foreground = Ink,
+                CaretBrush = Cyan, SelectionBrush = Paint("#552EA2E8"),
                 ToolTip = "Ctrl+V 粘贴，回车发送，Shift+回车换行"
             };
             AutomationProperties.SetName(draft, "聊天消息");
@@ -977,10 +1114,9 @@ namespace WhaleChat
             };
             var input = new Grid();
             input.Children.Add(draft);
-            var placeholder = Label(currentGroup == null ? "给鲸鲸发消息…" : "和群友说点什么…", 13, Muted, false, new Thickness(13, 0, 7, 0));
+            var placeholder = Label(currentGroup == null ? "给我的鲸鱼发消息…" : "和群友说点什么…", 13.5, Muted, false, new Thickness(17, 12, 7, 0));
             placeholder.IsHitTestVisible = false;
             placeholder.VerticalAlignment = VerticalAlignment.Top;
-            placeholder.Margin = new Thickness(13, 10, 7, 0);
             placeholder.Focusable = false;
             input.Children.Add(placeholder);
             draft.TextChanged += (s, args) =>
@@ -1007,10 +1143,21 @@ namespace WhaleChat
             toolbar.Children.Add(tools);
             composer.Children.Add(toolbar);
             voiceComposer = BuildVoiceComposer();
-            voiceComposer.Margin = new Thickness(5, 2, 5, 5);
+            voiceComposer.Margin = new Thickness(8, 2, 8, 6);
             composer.Children.Add(voiceComposer);
-            var editorCard = Card(composer, White, Line, 13, new Thickness(3));
-            return Card(editorCard, Back, Brushes.Transparent, 0, new Thickness(14, 4, 14, 13));
+            var capsule = new Border
+            {
+                Background = MakeGradient("#BA16284C", "#B0101F3C", 135),
+                BorderBrush = Paint("#449AD8FF"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(22),
+                Padding = new Thickness(4, 3, 4, 3),
+                Margin = new Thickness(26, 6, 26, 20),
+                Effect = GlassShadow(),
+                Child = composer
+            };
+            draft.IsKeyboardFocusWithinChanged += (s, e) => capsule.BorderBrush = draft.IsKeyboardFocusWithin ? Paint("#887CEEE4") : Paint("#449AD8FF");
+            return capsule;
         }
 
         private IEnumerable<Message> Ordered()
@@ -1047,8 +1194,8 @@ namespace WhaleChat
             if (messages.Count == 0 && pendingId == null)
             {
                 var emptyCard = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0) };
-                emptyCard.Children.Add(Label(currentGroup == null ? "从一句晚安开始吧" : "群聊还很安静，来开启第一个话题吧", 16, Navy, true));
-                emptyCard.Children.Add(Label("在养鱼设置中创建鲸鱼并配置模型。", 12, Muted, false, new Thickness(0, 5, 0, 0)));
+                emptyCard.Children.Add(Label(currentGroup == null ? "从一句问候开始吧" : "群聊还很安静，来开启第一个话题吧", 16, Navy, true));
+                emptyCard.Children.Add(Label(currentGroup == null ? "尚未配置时，请先前往「鲸鱼与模型」创建角色并接入模型。" : "你可以直接发言，或在右上角「群里的鲸鱼」中邀请角色加入。", 12, Muted, false, new Thickness(0, 6, 0, 0)));
                 transcript.Children.Add(emptyCard);
             }
             DateTime? day = null;
@@ -1058,9 +1205,11 @@ namespace WhaleChat
                 if (!day.HasValue || day.Value != local.Date)
                 {
                     day = local.Date;
-                    var separator = Label(local.ToString("yyyy年M月d日", CultureInfo.InvariantCulture), 11, Muted, false, new Thickness(0, 6, 0, 11));
-                    separator.HorizontalAlignment = HorizontalAlignment.Center;
-                    transcript.Children.Add(separator);
+                    var pill = Card(Label(local.ToString("yyyy年M月d日", CultureInfo.InvariantCulture), 11, Paint("#B8D6F0"), true),
+                        Paint("#4A1E3764"), Paint("#28A0DCFF"), 12, new Thickness(14, 4, 14, 4));
+                    pill.HorizontalAlignment = HorizontalAlignment.Center;
+                    pill.Margin = new Thickness(0, 8, 0, 16);
+                    transcript.Children.Add(pill);
                 }
                 transcript.Children.Add(Row(item));
             }
@@ -1116,12 +1265,22 @@ namespace WhaleChat
             string speaker = assistant ? (item.speakerName ?? "小鲸鱼") : profile != null ? profile.displayName
                 : String.IsNullOrWhiteSpace(item.speakerName) ? "群友" : item.speakerName;
             if (!mine)
-                row.Children.Add(Label(speaker, 11, currentGroup == null ? Muted : Cyan, true, new Thickness(3, 0, 0, 4)));
-            var bubble = new StackPanel { MaxWidth = 500 };
+                row.Children.Add(Label(speaker, 11.5, currentGroup == null ? Paint("#8DECE2") : Cyan, true, new Thickness(4, 0, 0, 5)));
+            var bubble = new StackPanel { MaxWidth = 540 };
             FillBubble(bubble, item, mine);
             if (bubble.Children.Count == 0)
                 bubble.Children.Add(Label("消息内容不可用", 13, mine ? White : Muted));
-            row.Children.Add(Card(bubble, mine ? Blue : White, mine ? Blue : Line, 16, new Thickness(13, 9, 13, 9)));
+            var bubbleCard = new Border
+            {
+                Background = mine ? BubbleMineGradient : BubbleOtherGlass,
+                BorderBrush = mine ? Paint("#55A6F0FF") : Paint("#45A4D8FF"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = mine ? new CornerRadius(20, 6, 20, 20) : new CornerRadius(6, 20, 20, 20),
+                Padding = new Thickness(16, 11, 16, 11),
+                Effect = BubbleShadow(),
+                Child = bubble
+            };
+            row.Children.Add(bubbleCard);
             string detail = speaker + " · " + item.Time.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
             if (!String.IsNullOrEmpty(state)) detail += " · " + state;
             if (currentGroup != null && item.id > 0)
@@ -1132,23 +1291,23 @@ namespace WhaleChat
                 menu.Items.Add(quote);
                 row.ContextMenu = menu;
             }
-            var caption = Label(detail, 10, state != null && sendError != null ? Alert : Muted, false, new Thickness(3, 4, 2, 0));
+            var caption = Label(detail, 10.5, state != null && sendError != null ? Alert : Paint("#7796BA"), false, new Thickness(4, 5, 4, 0));
             caption.HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             row.Children.Add(caption);
             Func<Task> openProfile = null;
             if (groupId > 0 && !assistant && senderId > 0)
                 openProfile = () => ShowMemberProfileAsync(groupId, senderId);
             else if (mine) openProfile = () => EditProfileAsync(false);
-            FrameworkElement portrait = ProfileAvatar(profile, speaker, 36, assistant, openProfile);
+            FrameworkElement portrait = ProfileAvatar(profile, speaker, 38, assistant, openProfile);
             var whalePortrait = portrait as Border;
             if (assistant && item.whaleId.HasValue && whalePortrait != null)
                 LoadPortrait(whalePortrait, "/api/whales/" + item.whaleId.Value + "/avatar?group=" + groupId);
-            portrait.Margin = mine ? new Thickness(8, 0, 0, 0) : new Thickness(0, 0, 8, 0);
+            portrait.Margin = mine ? new Thickness(10, 0, 0, 0) : new Thickness(0, 0, 10, 0);
             portrait.VerticalAlignment = VerticalAlignment.Top;
             var line = new StackPanel
             {
                 Orientation = Orientation.Horizontal, HorizontalAlignment = row.HorizontalAlignment,
-                Margin = new Thickness(mine ? 42 : 0, 1, mine ? 0 : 42, 13)
+                Margin = new Thickness(mine ? 48 : 0, 2, mine ? 0 : 48, 16)
             };
             if (!mine) line.Children.Add(portrait);
             line.Children.Add(row);
@@ -1332,20 +1491,22 @@ namespace WhaleChat
             {
                 Owner = this, Title = currentGroup.name + " · 群成员", Width = 470,
                 SizeToContent = SizeToContent.Height, MaxHeight = 690, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                ResizeMode = ResizeMode.NoResize, Background = Back
+                ResizeMode = ResizeMode.NoResize, FontFamily = FontFamily
             };
+            ApplyWindowTheme(dialog);
             var list = new StackPanel { Margin = new Thickness(22) };
-            list.Children.Add(Label(currentGroup.name, 23, Ink, true));
+            list.Children.Add(Label(currentGroup.name, 22, Ink, true));
             list.Children.Add(Label((result.members ?? new GroupMember[0]).Length + " 位成员", 12, Muted, false, new Thickness(0, 4, 0, 16)));
             var scroll = new ScrollViewer { MaxHeight = 510, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list };
             dialog.Content = scroll;
             foreach (GroupMember member in result.members ?? new GroupMember[0])
             {
-                var row = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 8) };
+                var row = new DockPanel { LastChildFill = true };
                 if (currentGroup.isOwner && member.memberRole != "owner" && member.id != account.id)
                 {
                     var remove = MakeButton("移出", false);
                     remove.Padding = new Thickness(10, 5, 10, 5);
+                    remove.Foreground = Alert;
                     DockPanel.SetDock(remove, Dock.Right);
                     row.Children.Add(remove);
                     long target = member.id;
@@ -1361,11 +1522,13 @@ namespace WhaleChat
                         catch (Exception error) { MessageBox.Show(dialog, Reason(error, "暂时无法移除成员。"), Title); }
                     };
                 }
-                var text = new StackPanel();
-                text.Children.Add(Label(member.displayName + (member.memberRole == "owner" ? " · 主人" : ""), 14, Ink, true));
-                if (!String.IsNullOrWhiteSpace(member.email)) text.Children.Add(Label(member.email, 11, Muted));
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(Label(member.displayName + (member.memberRole == "owner" ? " · 群主" : ""), 14, Ink, true));
+                if (!String.IsNullOrWhiteSpace(member.email)) text.Children.Add(Label(member.email, 11, Muted, false, new Thickness(0, 2, 0, 0)));
                 row.Children.Add(text);
-                list.Children.Add(Card(row, White, Line, 12, new Thickness(12, 9, 12, 9)));
+                var memberCard = Card(row, Surface, Line, 14, new Thickness(14, 10, 14, 10));
+                memberCard.Margin = new Thickness(0, 0, 0, 8);
+                list.Children.Add(memberCard);
             }
             dialog.ShowDialog();
         }
@@ -1377,10 +1540,11 @@ namespace WhaleChat
             {
                 Owner = this, Title = title, Width = 430, SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
-                Background = Back
+                FontFamily = FontFamily
             };
+            ApplyWindowTheme(dialog);
             var stack = new StackPanel { Margin = new Thickness(24) };
-            stack.Children.Add(Label(title, 22, Ink, true));
+            stack.Children.Add(Label(title, 21, Ink, true));
             stack.Children.Add(Label(label, 12, Muted, false, new Thickness(0, 5, 0, 10)));
             var input = Input(label, initial);
             stack.Children.Add(input);
@@ -1393,7 +1557,9 @@ namespace WhaleChat
             actions.Children.Add(cancel);
             actions.Children.Add(confirm);
             stack.Children.Add(actions);
-            dialog.Content = Card(stack, White, Line, 20, new Thickness(0));
+            var container = Card(stack, Surface, Line, 18, new Thickness(0));
+            container.Margin = new Thickness(12);
+            dialog.Content = container;
             confirm.Click += (s, args) =>
             {
                 if (String.IsNullOrWhiteSpace(input.Text)) return;
@@ -1417,10 +1583,12 @@ namespace WhaleChat
             currentGroup = null;
             conversationHost.Children.Clear();
             var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32) };
-            panel.Children.Add(Label("还没有加入群聊", 23, Ink, true));
-            panel.Children.Add(Label("等待主人邀请你。成员不能与鲸鲸私聊，但可以在共同群聊里一起聊天。", 13, Muted, false, new Thickness(0, 7, 0, 0)));
-            panel.Children.Add(Label("收到邀请后，左侧会出现加入按钮。", 12, Cyan, false, new Thickness(0, 16, 0, 0)));
-            conversationHost.Children.Add(Card(panel, White, Line, 22, new Thickness(34)));
+            panel.Children.Add(Label("还没有打开群聊", 22, Ink, true));
+            panel.Children.Add(Label("你可以先新建一个群聊，或等待朋友发送群聊邀请。", 13, Muted, false, new Thickness(0, 7, 0, 0)));
+            panel.Children.Add(Label("收到邀请后，左侧会话栏会出现加入按钮。", 12, Cyan, false, new Thickness(0, 14, 0, 0)));
+            var card = Card(panel, Surface, Line, 22, new Thickness(34));
+            card.Effect = GlassShadow();
+            conversationHost.Children.Add(card);
             UpdateHeader();
         }
 
@@ -1517,8 +1685,12 @@ namespace WhaleChat
             {
                 Owner = this, Title = title, Width = 330, SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
-                Background = Back, Content = Card(panel, White, Line, 18, new Thickness(0))
+                FontFamily = FontFamily
             };
+            ApplyWindowTheme(viewer);
+            var card = Card(panel, Surface, Line, 18, new Thickness(0));
+            card.Margin = new Thickness(12);
+            viewer.Content = card;
             viewer.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) viewer.Close(); };
             try { player.Open(new Uri(scratch)); viewer.ShowDialog(); }
             finally
@@ -1550,7 +1722,383 @@ namespace WhaleChat
 
         private static Brush Paint(string hex)
         {
-            return (Brush)new BrushConverter().ConvertFromString(hex);
+            var brush = (Brush)new BrushConverter().ConvertFromString(hex);
+            if (brush != null && brush.CanFreeze) brush.Freeze();
+            return brush;
+        }
+
+        private static LinearGradientBrush MakeGradient(string fromHex, string toHex, double angle)
+        {
+            var brush = new LinearGradientBrush(
+                (Color)ColorConverter.ConvertFromString(fromHex),
+                (Color)ColorConverter.ConvertFromString(toHex), angle);
+            brush.Freeze();
+            return brush;
+        }
+
+        private static LinearGradientBrush MakeTriGradient(string hex1, string hex2, string hex3, double angle)
+        {
+            var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, Math.Tan(angle * Math.PI / 180.0)) };
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(hex1), 0.0));
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(hex2), 0.55));
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(hex3), 1.0));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static RadialGradientBrush AuroraOrb(string innerHex, string midHex)
+        {
+            var brush = new RadialGradientBrush();
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(innerHex), 0.0));
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(midHex), 0.45));
+            brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 10, 18, 40), 1.0));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Grid BuildAuroraBackdrop()
+        {
+            var layer = new Grid { IsHitTestVisible = false, ClipToBounds = true };
+            layer.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 680, Height = 680, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(-210, -240, 0, 0), Fill = AuroraOrb("#5C25C6E8", "#20207ED8")
+            });
+            layer.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 720, Height = 720, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, -220, -240), Fill = AuroraOrb("#547864F2", "#204A44C8")
+            });
+            layer.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 520, Height = 520, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, -190, 90, 0), Fill = AuroraOrb("#3E4FE6D8", "#142290B8")
+            });
+            layer.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 560, Height = 420, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(120, 0, 0, -160), Fill = AuroraOrb("#322296E6", "#101A5CA8")
+            });
+            var stars = new Canvas { IsHitTestVisible = false };
+            double[,] coords = { { 340, 62, 2.5 }, { 520, 118, 2.0 }, { 790, 74, 2.8 }, { 960, 140, 2.0 }, { 430, 240, 1.8 }, { 880, 290, 2.2 }, { 640, 52, 2.2 } };
+            for (int i = 0; i < coords.GetLength(0); i++)
+            {
+                var star = new System.Windows.Shapes.Ellipse
+                {
+                    Width = coords[i, 2], Height = coords[i, 2], Fill = Paint("#66D8F4FF")
+                };
+                Canvas.SetLeft(star, coords[i, 0]);
+                Canvas.SetTop(star, coords[i, 1]);
+                stars.Children.Add(star);
+            }
+            layer.Children.Add(stars);
+            return layer;
+        }
+
+        private static LinearGradientBrush CanvasBrush()
+        {
+            var brush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(1, 1)
+            };
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#080F22"), 0.0));
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#101D3B"), 0.52));
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#0B1630"), 1.0));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static DropShadowEffect GlassShadow()
+        {
+            var effect = new DropShadowEffect
+            {
+                Color = Color.FromRgb(4, 10, 26),
+                BlurRadius = 28,
+                ShadowDepth = 8,
+                Direction = 270,
+                Opacity = 0.42
+            };
+            effect.Freeze();
+            return effect;
+        }
+
+        private static DropShadowEffect BubbleShadow()
+        {
+            var effect = new DropShadowEffect
+            {
+                Color = Color.FromRgb(4, 10, 26),
+                BlurRadius = 16,
+                ShadowDepth = 4,
+                Direction = 270,
+                Opacity = 0.28
+            };
+            effect.Freeze();
+            return effect;
+        }
+
+        private static Button SidebarHeroButton(string glyph, string title)
+        {
+            var row = new DockPanel { LastChildFill = true };
+            var icon = new TextBlock
+            {
+                Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 15,
+                Foreground = Paint("#9AF6EC"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0)
+            };
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+            var arrow = new TextBlock
+            {
+                Text = "›", FontSize = 18, Foreground = Paint("#A8E8FF"), VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(arrow, Dock.Right);
+            row.Children.Add(arrow);
+            var text = Label(title, 13.5, White, true);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(text);
+            var button = new Button
+            {
+                Content = row,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = MakeGradient("#4A1E94B8", "#3E5668EC", 18),
+                BorderBrush = Paint("#668EE8FF"),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(13, 10, 13, 10),
+                Cursor = Cursors.Hand
+            };
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            var over = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            over.Setters.Add(new Setter(Button.BackgroundProperty, MakeGradient("#6626ACD0", "#556878F8", 18)));
+            over.Setters.Add(new Setter(Button.BorderBrushProperty, Paint("#99AEF4FF")));
+            template.Triggers.Add(over);
+            button.Template = template;
+            AutomationProperties.SetName(button, title);
+            return button;
+        }
+
+        private static Button SidebarNavButton(string glyph, string title, bool danger, bool accent = false)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(new TextBlock
+            {
+                Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14,
+                Foreground = danger ? Alert : accent ? Cyan : Paint("#8FC2E8"), VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 11, 0), Width = 18, TextAlignment = TextAlignment.Center
+            });
+            var text = Label(title, 13, danger ? Paint("#FFB0BE") : accent ? Paint("#9AF6EC") : Paint("#D6E8FA"), accent);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(text);
+            var button = new Button
+            {
+                Content = row,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 2),
+                Cursor = Cursors.Hand
+            };
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Left);
+            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            var over = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            over.Setters.Add(new Setter(Button.BackgroundProperty, danger ? Paint("#28FF7B8C") : accent ? Paint("#246EEBE0") : Paint("#2288C8FF")));
+            template.Triggers.Add(over);
+            button.Template = template;
+            AutomationProperties.SetName(button, title);
+            return button;
+        }
+
+        private static Button HeaderPillButton(string glyph, string title, bool primary)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(new TextBlock
+            {
+                Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13,
+                Foreground = primary ? White : Paint("#9CD4F8"), VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 7, 0)
+            });
+            var text = Label(title, 12.5, primary ? White : Paint("#E2F2FF"), true);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(text);
+            var button = MakeButton(title, primary);
+            button.Content = row;
+            button.MinHeight = 34;
+            button.Padding = new Thickness(14, 6, 15, 6);
+            if (!primary)
+            {
+                button.Background = Paint("#36264678");
+                button.BorderBrush = Paint("#3694CEFF");
+            }
+            AutomationProperties.SetName(button, title);
+            return button;
+        }
+
+        private static readonly ResourceDictionary DarkGlassResources = (ResourceDictionary)XamlReader.Parse(@"
+<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+                    xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+    <Style TargetType='ScrollBar'>
+        <Setter Property='Width' Value='8'/>
+        <Setter Property='MinWidth' Value='8'/>
+        <Setter Property='Background' Value='Transparent'/>
+        <Setter Property='Template'>
+            <Setter.Value>
+                <ControlTemplate TargetType='ScrollBar'>
+                    <Grid Background='Transparent' Margin='1,4,1,4'>
+                        <Track x:Name='PART_Track' IsDirectionReversed='True'>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType='Thumb'>
+                                            <Border Background='#4482BAE0' CornerRadius='4' Margin='1,0,1,0'/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property='Orientation' Value='Horizontal'>
+                <Setter Property='Height' Value='8'/>
+                <Setter Property='MinHeight' Value='8'/>
+                <Setter Property='Width' Value='Auto'/>
+                <Setter Property='Template'>
+                    <Setter.Value>
+                        <ControlTemplate TargetType='ScrollBar'>
+                            <Grid Background='Transparent' Margin='4,1,4,1'>
+                                <Track x:Name='PART_Track' IsDirectionReversed='False'>
+                                    <Track.Thumb>
+                                        <Thumb>
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType='Thumb'>
+                                                    <Border Background='#4482BAE0' CornerRadius='4' Margin='0,1,0,1'/>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType='ContextMenu'>
+        <Setter Property='Background' Value='#EE142741'/>
+        <Setter Property='BorderBrush' Value='#557AB8DF'/>
+        <Setter Property='BorderThickness' Value='1'/>
+        <Setter Property='Foreground' Value='#EEF7FF'/>
+        <Setter Property='Padding' Value='4'/>
+        <Setter Property='Template'>
+            <Setter.Value>
+                <ControlTemplate TargetType='ContextMenu'>
+                    <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'
+                            BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='12' Padding='{TemplateBinding Padding}'>
+                        <StackPanel IsItemsHost='True'/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType='MenuItem'>
+        <Setter Property='Foreground' Value='#EEF7FF'/>
+        <Setter Property='Padding' Value='12,7,14,7'/>
+        <Setter Property='Template'>
+            <Setter.Value>
+                <ControlTemplate TargetType='MenuItem'>
+                    <Border x:Name='ItemBorder' Background='Transparent' CornerRadius='8' Padding='{TemplateBinding Padding}'>
+                        <ContentPresenter ContentSource='Header' VerticalAlignment='Center'/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property='IsHighlighted' Value='True'>
+                            <Setter TargetName='ItemBorder' Property='Background' Value='#3840B8DF'/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType='ToolTip'>
+        <Setter Property='Background' Value='#F0112239'/>
+        <Setter Property='Foreground' Value='#EEF7FF'/>
+        <Setter Property='BorderBrush' Value='#557AB8DF'/>
+        <Setter Property='BorderThickness' Value='1'/>
+        <Setter Property='Padding' Value='9,5,9,5'/>
+    </Style>
+    <Style TargetType='CheckBox'>
+        <Setter Property='Foreground' Value='#CFE6FB'/>
+        <Setter Property='VerticalContentAlignment' Value='Center'/>
+        <Setter Property='Cursor' Value='Hand'/>
+        <Setter Property='Template'>
+            <Setter.Value>
+                <ControlTemplate TargetType='CheckBox'>
+                    <StackPanel Orientation='Horizontal' Background='Transparent'>
+                        <Border x:Name='Box' Width='18' Height='18' CornerRadius='5' Margin='0,0,9,0'
+                                Background='#B80C1730' BorderBrush='#5E9ED8FF' BorderThickness='1'
+                                VerticalAlignment='Center'>
+                            <Path x:Name='CheckMark' Visibility='Collapsed' Data='M 3.5 8.5 L 7 12 L 13.5 4.5'
+                                  Stroke='#081426' StrokeThickness='2.2' StrokeStartLineCap='Round'
+                                  StrokeEndLineCap='Round' StrokeLineJoin='Round'/>
+                        </Border>
+                        <ContentPresenter VerticalAlignment='Center' RecognizesAccessKey='True'/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property='IsMouseOver' Value='True'>
+                            <Setter TargetName='Box' Property='BorderBrush' Value='#887CEEE4'/>
+                        </Trigger>
+                        <Trigger Property='IsChecked' Value='True'>
+                            <Setter TargetName='Box' Property='Background' Value='#6EEBE0'/>
+                            <Setter TargetName='Box' Property='BorderBrush' Value='#A6FFF5'/>
+                            <Setter TargetName='CheckMark' Property='Visibility' Value='Visible'/>
+                        </Trigger>
+                        <Trigger Property='IsEnabled' Value='False'>
+                            <Setter Property='Opacity' Value='0.45'/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>");
+
+        internal static void ApplyWindowTheme(Window window)
+        {
+            window.Background = CanvasBrush();
+            window.Foreground = Ink;
+            window.Resources.MergedDictionaries.Add(DarkGlassResources);
+            window.SourceInitialized += (s, e) =>
+            {
+                try
+                {
+                    IntPtr handle = new WindowInteropHelper(window).Handle;
+                    if (handle == IntPtr.Zero) return;
+                    int dark = 1;
+                    if (DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int)) != 0)
+                        DwmSetWindowAttribute(handle, 19, ref dark, sizeof(int));
+                }
+                catch (Exception) { }
+            };
         }
 
         private static TextBlock Label(string text, double size, Brush color, bool bold = false, Thickness? margin = null)
@@ -1558,6 +2106,7 @@ namespace WhaleChat
             return new TextBlock
             {
                 Text = text, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap,
+                LineHeight = size >= 14 ? size * 1.52 : double.NaN,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
                 Margin = margin ?? new Thickness(0)
             };
@@ -1565,7 +2114,7 @@ namespace WhaleChat
 
         private static TextBlock SectionLabel(string text)
         {
-            return Label(text.ToUpperInvariant(), 10, Paint("#7FA9BF"), true, new Thickness(3, 0, 0, 8));
+            return Label(text.ToUpperInvariant(), 10, Paint("#7AB4D4"), true, new Thickness(5, 0, 0, 8));
         }
 
         private static Border Card(UIElement child, Brush background, Brush border, double radius, Thickness padding)
@@ -1581,7 +2130,7 @@ namespace WhaleChat
             };
         }
 
-        private static Button MakeButton(string text, bool primary)
+        private static Button MakeButton(string text, bool primary, double radius = 14)
         {
             var button = new Button
             {
@@ -1589,16 +2138,19 @@ namespace WhaleChat
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 Padding = new Thickness(15, 7, 15, 7),
-                Background = primary ? Blue : Sea,
-                Foreground = primary ? White : Navy,
-                BorderThickness = new Thickness(0),
+                Background = primary ? PrimaryGradient : Sea,
+                BorderBrush = primary ? Paint("#668BEBFF") : Line,
+                BorderThickness = new Thickness(1),
+                Foreground = primary ? White : Paint("#E4F4FF"),
                 Cursor = Cursors.Hand,
-                MinHeight = 35,
+                MinHeight = 36,
                 HorizontalContentAlignment = HorizontalAlignment.Center
             };
             var border = new FrameworkElementFactory(typeof(Border));
             border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
             border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
             var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
             presenter.SetValue(HorizontalAlignmentProperty, new TemplateBindingExtension(Button.HorizontalContentAlignmentProperty));
@@ -1606,10 +2158,14 @@ namespace WhaleChat
             border.AppendChild(presenter);
             var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
             var over = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
-            over.Setters.Add(new Setter(Button.BackgroundProperty, primary ? Paint("#105DAD") : Paint("#DCECF8")));
+            over.Setters.Add(new Setter(Button.BackgroundProperty, primary ? PrimaryHoverGradient : Paint("#E62B4C72")));
+            over.Setters.Add(new Setter(Button.BorderBrushProperty, primary ? Paint("#99A8F4FF") : LineStrong));
             template.Triggers.Add(over);
+            var pressed = new Trigger { Property = Button.IsPressedProperty, Value = true };
+            pressed.Setters.Add(new Setter(Button.OpacityProperty, 0.86));
+            template.Triggers.Add(pressed);
             var disabled = new Trigger { Property = Button.IsEnabledProperty, Value = false };
-            disabled.Setters.Add(new Setter(Button.OpacityProperty, 0.5));
+            disabled.Setters.Add(new Setter(Button.OpacityProperty, 0.45));
             template.Triggers.Add(disabled);
             button.Template = template;
             return button;
@@ -1617,27 +2173,87 @@ namespace WhaleChat
 
         private static Button LinkButton(string text)
         {
-            return new Button
+            var button = new Button
             {
                 Content = text,
                 Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Foreground = Blue,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(1),
+                Foreground = Cyan,
                 FontSize = 12,
-                Padding = new Thickness(4),
+                Padding = new Thickness(6, 4, 6, 4),
                 Cursor = Cursors.Hand
             };
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            var over = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            over.Setters.Add(new Setter(Button.BackgroundProperty, Paint("#2268C4E8")));
+            template.Triggers.Add(over);
+            button.Template = template;
+            return button;
         }
 
         private static Button Tab(string text, bool active)
         {
             var button = LinkButton(text);
             button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-            button.Foreground = active ? Blue : Muted;
-            button.Padding = new Thickness(12, 7, 12, 7);
-            button.Background = active ? Sea : Brushes.Transparent;
+            button.Foreground = active ? White : Muted;
+            button.Padding = new Thickness(15, 7, 15, 7);
+            button.Background = active ? (Brush)MakeGradient("#4A2B92E8", "#3A6F65F0", 18) : Brushes.Transparent;
+            button.BorderBrush = active ? Paint("#668EE8FF") : Brushes.Transparent;
             return button;
         }
+
+        private static readonly ControlTemplate RoundedTextBoxTemplate = (ControlTemplate)XamlReader.Parse(@"
+<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+                 xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+                 TargetType='TextBox'>
+    <Border x:Name='Chrome' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'
+            BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='11'>
+        <ScrollViewer x:Name='PART_ContentHost' Margin='0' VerticalAlignment='{TemplateBinding VerticalContentAlignment}'/>
+    </Border>
+    <ControlTemplate.Triggers>
+        <Trigger Property='IsMouseOver' Value='True'>
+            <Setter TargetName='Chrome' Property='BorderBrush' Value='#7890CEF2'/>
+        </Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'>
+            <Setter TargetName='Chrome' Property='BorderBrush' Value='#64DFD1'/>
+        </Trigger>
+        <Trigger Property='IsEnabled' Value='False'>
+            <Setter TargetName='Chrome' Property='Opacity' Value='0.52'/>
+        </Trigger>
+    </ControlTemplate.Triggers>
+</ControlTemplate>");
+
+        private static readonly ControlTemplate RoundedPasswordTemplate = (ControlTemplate)XamlReader.Parse(@"
+<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+                 xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+                 TargetType='PasswordBox'>
+    <Border x:Name='Chrome' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'
+            BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='11'>
+        <ScrollViewer x:Name='PART_ContentHost' Margin='0' VerticalAlignment='{TemplateBinding VerticalContentAlignment}'/>
+    </Border>
+    <ControlTemplate.Triggers>
+        <Trigger Property='IsMouseOver' Value='True'>
+            <Setter TargetName='Chrome' Property='BorderBrush' Value='#7890CEF2'/>
+        </Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'>
+            <Setter TargetName='Chrome' Property='BorderBrush' Value='#64DFD1'/>
+        </Trigger>
+        <Trigger Property='IsEnabled' Value='False'>
+            <Setter TargetName='Chrome' Property='Opacity' Value='0.52'/>
+        </Trigger>
+    </ControlTemplate.Triggers>
+</ControlTemplate>");
 
         private static TextBox Input(string name, string value)
         {
@@ -1645,11 +2261,15 @@ namespace WhaleChat
             {
                 Text = value ?? "",
                 Height = 43,
-                Padding = new Thickness(11, 7, 11, 7),
+                Padding = new Thickness(12, 7, 12, 7),
                 BorderBrush = Line,
+                BorderThickness = new Thickness(1),
                 Foreground = Ink,
-                Background = Back,
-                VerticalContentAlignment = VerticalAlignment.Center
+                Background = InputFill,
+                CaretBrush = Cyan,
+                SelectionBrush = Paint("#552CA8D8"),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Template = RoundedTextBoxTemplate
             };
             AutomationProperties.SetName(input, name);
             return input;
@@ -1660,11 +2280,15 @@ namespace WhaleChat
             var input = new PasswordBox
             {
                 Height = 43,
-                Padding = new Thickness(11, 7, 11, 7),
+                Padding = new Thickness(12, 7, 12, 7),
                 BorderBrush = Line,
+                BorderThickness = new Thickness(1),
                 Foreground = Ink,
-                Background = Back,
-                VerticalContentAlignment = VerticalAlignment.Center
+                Background = InputFill,
+                CaretBrush = Cyan,
+                SelectionBrush = Paint("#552CA8D8"),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Template = RoundedPasswordTemplate
             };
             AutomationProperties.SetName(input, name);
             return input;

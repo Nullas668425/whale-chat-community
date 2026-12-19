@@ -40,7 +40,7 @@ import java.util.concurrent.Executors;
 
 final class WhaleNest extends Dialog {
     private static final String ORIGIN = "https://nest.whalechat.local/";
-    private static final int PANEL = 0xFF19223C;
+    private static final int PANEL = 0xFF0E1B31;
     private final LinearLayout panel;
     private final WebView view;
     private final ChatApi connection;
@@ -176,26 +176,30 @@ final class WhaleNest extends Dialog {
 
     private View header() {
         Context context = getContext();
+        LinearLayout wrapper = new LinearLayout(context);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setBackgroundColor(0xFF12233C);
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(10), 0, dp(13), 0);
+        header.setPadding(dp(12), dp(8), dp(12), dp(8));
         Button back = new Button(context);
         back.setText("×");
-        back.setTextColor(0xFFEFEAFF);
-        back.setTextSize(23);
+        back.setTextColor(0xFFEEF7FF);
+        back.setTextSize(22);
         back.setPadding(0, 0, 0, 0);
         back.setStateListAnimator(null);
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0xFF303D62);
-        shape.setCornerRadius(dp(10));
-        back.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44687FB3), shape, null));
+        shape.setColor(0xCC1E3858);
+        shape.setCornerRadius(dp(12));
+        shape.setStroke(dp(1), 0x447AB8DF);
+        back.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3864DFD1), shape, null));
         back.setContentDescription("关闭小窝");
         back.setOnClickListener(button -> dismiss());
-        header.addView(back, new LinearLayout.LayoutParams(dp(46), dp(42)));
+        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(40)));
         TextView title = new TextView(context);
         title.setText(name + "的小窝");
-        title.setTextColor(0xFFF6EEFF);
-        title.setTextSize(19);
+        title.setTextColor(0xFFEEF7FF);
+        title.setTextSize(18);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         LinearLayout.LayoutParams titleSize = new LinearLayout.LayoutParams(0, -2, 1);
         titleSize.setMarginStart(dp(12));
@@ -203,13 +207,29 @@ final class WhaleNest extends Dialog {
         if (owned) {
             Button button = new Button(context);
             button.setText("导入素材包");
+            button.setAllCaps(false);
+            button.setTextColor(0xFFDCFFF8);
+            button.setTextSize(13);
+            button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            button.setPadding(dp(14), dp(7), dp(14), dp(7));
+            button.setMinHeight(dp(38));
+            button.setStateListAnimator(null);
+            GradientDrawable importBg = new GradientDrawable();
+            importBg.setColor(0x44228FA3);
+            importBg.setCornerRadius(dp(12));
+            importBg.setStroke(dp(1), 0x6664DFD1);
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3864DFD1), importBg, null));
             button.setOnClickListener(view -> {
                 if (!studio) { Community.pick(activity, "application/json", Community.IMPORT); return; }
                 try { send(new JSONObject().put("type", "openPacks")); } catch (Exception ignored) { }
             });
             header.addView(button);
         }
-        return header;
+        wrapper.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        View divider = new View(context);
+        divider.setBackgroundColor(0x447AB8DF);
+        wrapper.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        return wrapper;
     }
 
 
