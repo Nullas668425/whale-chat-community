@@ -28,10 +28,7 @@ GitHub Releases 提供两个安装包
 
 ## 校验值
 
-```text
-4541d871a5596cc62e024124be76d4a94f970412f2eaa561604a7e5235057a46  WhaleChatCommunity-macOS-1.2.0-beta.1-arm64.dmg
-e7c0a8603db8eec59f4522ca06afdc9bbd9fb2948a82c80953df1358a967cc2e  WhaleChatCommunity-macOS-1.2.0-beta.1-x86_64.dmg
-```
+GitHub Release 同时提供 `SHA256SUMS.txt`。请以同一 Release 中的校验文件为准，再打开 DMG。
 
 ## 版本范围
 
