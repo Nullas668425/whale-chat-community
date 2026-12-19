@@ -23,10 +23,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24.19.0
       - name: Verify architecture and run backend tests
@@ -40,7 +40,7 @@ jobs:
         run: bash macos/build.sh
       - name: Run extracted app against a temporary community
         run: bash macos/verify.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: WhaleChat-${{ matrix.arch }}
           path: |

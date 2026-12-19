@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$PWD/macos/build"
 root=$(mktemp -d)
+root=$(cd "$root" && pwd -P)
 mount="$root/volume"
 mkdir -p "$mount" "$root/community"
 arch=$(uname -m)

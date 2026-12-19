@@ -1,6 +1,6 @@
 // The menu app owns this child process. Its working directory is private to the user.
 // Never source .env as shell commands or allow it to change the Node runtime.
-import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, statSync, cpSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, statSync, cpSync, rmSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { createServer } from 'node:net';
@@ -72,7 +72,8 @@ async function main() {
   writeFileSync(ready+'.new', JSON.stringify({origin:config.origin, pid:process.pid}),{mode:0o600});
   renameSync(ready+'.new',ready);
 }
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
+// macOS maps /var to /private/var. Node resolves the script URL before loading it.
+if (process.argv[1] && existsSync(process.argv[1]) && pathToFileURL(realpathSync(process.argv[1])).href===import.meta.url) {
   main().catch(err=>{
     console.error(err.code==='EADDRINUSE' ? '端口已被占用，请检查其他服务。' :
       /^本地数据|^模型密钥|^升级前/.test(err.message) ? err.message : '启动失败，请检查配置和数据目录。');

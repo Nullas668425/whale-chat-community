@@ -86,6 +86,7 @@ final class Harbor: NSObject, NSApplicationDelegate {
         pipe.fileHandleForReading.readabilityHandler = { h in
             let data = h.availableData
             if data.isEmpty { h.readabilityHandler = nil; return }
+            if ProcessInfo.processInfo.environment["WHALE_CHECK_ROOT"] != nil { FileHandle.standardError.write(data) }
             let line = String(decoding:data,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
             if ["端口已被","本地数据","模型密钥","升级前","启动失败"].contains(where:line.hasPrefix) {
                 try? line.write(to:Instance.file("failure"),atomically:true,encoding:.utf8)
@@ -107,7 +108,7 @@ final class Harbor: NSObject, NSApplicationDelegate {
             try process.run()
             child = process
             Instance.set("running",true)
-        } catch { fail() }
+        } catch { NSLog("本机服务启动失败 %@",error.localizedDescription); fail() }
     }
     func fail() { try? "服务未能启动，请检查端口、配置和数据。".write(to:Instance.file("failure"),atomically:true,encoding:.utf8) }
     func confirm() -> Bool {
