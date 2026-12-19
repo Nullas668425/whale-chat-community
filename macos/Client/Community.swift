@@ -9,6 +9,15 @@ struct Community:NSViewRepresentable {
     func makeCoordinator() -> Bridge { Bridge(api:api,hub:hub) }
     func makeNSView(context:Context) -> WKWebView {
         let config=WKWebViewConfiguration()
+        let nestBridge = """
+        if (window !== window.top && location.pathname.endsWith('/nest.html')) {
+          window.WhaleNestHost = { emit: raw => parent.postMessage(raw, '*') };
+          window.addEventListener('message', event => {
+            if (event.source === parent) window.whaleNestReceive?.(event.data)
+          })
+        }
+        """
+        config.userContentController.addUserScript(WKUserScript(source:nestBridge,injectionTime:.atDocumentStart,forMainFrameOnly:false))
         config.userContentController.addScriptMessageHandler(context.coordinator,contentWorld:.page,name:"whale")
         config.mediaTypesRequiringUserActionForPlayback = []
         let w=WKWebView(frame:.zero,configuration:config)
@@ -30,7 +39,7 @@ struct Community:NSViewRepresentable {
 @MainActor final class Bridge:NSObject,WKScriptMessageHandlerWithReply,WKNavigationDelegate,WKUIDelegate {
     let api:Transport
     let hub:Hub
-    let testing=ProcessInfo.processInfo.arguments.contains("--check")
+    let testing=ProcessInfo.processInfo.arguments.contains("--check") && ProcessInfo.processInfo.environment["WHALE_CHECK_ROOT"] != nil
     var offered=false
     var recorder:AVAudioRecorder?
     init(api:Transport,hub:Hub) { self.api=api;self.hub=hub }
@@ -65,6 +74,10 @@ struct Community:NSViewRepresentable {
                                       input["body"],raw:input["raw"] as? String,binary:input["binary"] as? Bool == true)
         case "init":
             var result:JSON=["origin":api.origin,"test":testing,"local":Instance.origin==api.origin]
+            if testing && api.origin=="http://127.0.0.1:3210" && Instance.origin == api.origin {
+                let key = Instance.text(".env")?.components(separatedBy:.newlines).first { $0.hasPrefix("WHALE_LOGIN_TOKEN=") }
+                result["checkToken"]=key.map { String($0.dropFirst("WHALE_LOGIN_TOKEN=".count)) }
+            }
             if !offered && !testing {
                 result["saved"]=api.saved()
                 result["auto"]=UserDefaults.standard.string(forKey:"automatic")==api.origin
