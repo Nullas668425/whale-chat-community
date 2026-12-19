@@ -67,6 +67,7 @@ cp server/package*.json "$res/server/"
 (cd "$res/server" && npm ci --omit=dev --ignore-scripts --no-fund --no-audit)
 cp -R public "$res/public"
 cp macos/Web/* "$res/Web/"
+cp public/icon-192.png "$res/Web/whale.png"
 pwsh -NoProfile -File client-assets/nest/prepare.ps1 -OutputPage "$res/Web/nest.html"
 # Preserve the Node executable signature. Sign the two new bundles inside out.
 codesign --verify "$res/Runtime/node" || codesign -s - -f "$res/Runtime/node"

@@ -9,7 +9,6 @@ final class Harbor: NSObject, NSApplicationDelegate {
     var last = ""
     var stopping = false
     var quitting = false
-    var manualExit = false
 
     @MainActor static func main() {
         let app = NSApplication.shared
@@ -130,7 +129,6 @@ final class Harbor: NSObject, NSApplicationDelegate {
     @objc func quit() {
         guard confirm() else { return }
         markStopped()
-        manualExit = true
         NSApp.terminate(nil)
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {

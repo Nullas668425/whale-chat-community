@@ -10,7 +10,6 @@ struct Community:NSViewRepresentable {
     func makeNSView(context:Context) -> WKWebView {
         let config=WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(context.coordinator,contentWorld:.page,name:"whale")
-        config.preferences.setValue(true, forKey:"javaScriptCanOpenWindowsAutomatically")
         config.mediaTypesRequiringUserActionForPlayback = []
         let w=WKWebView(frame:.zero,configuration:config)
         w.underPageBackgroundColor = .init(red:0.05,green:0.10,blue:0.2,alpha:1)

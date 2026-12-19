@@ -13,7 +13,7 @@ hdiutil detach "$mount"
 codesign --verify --deep --strict "$app"
 res="$app/Contents/Resources"
 for exe in "$app/Contents/MacOS/WhaleChat" "$app/Contents/Library/LoginItems/WhaleHarbor.app/Contents/MacOS/WhaleHarbor" "$res/Runtime/node"; do
-  lipo -verify_arch "$arch" "$exe"
+  lipo "$exe" -verify_arch "$arch"
   test -x "$exe"
 done
 test -s "$res/Web/nest.html"
